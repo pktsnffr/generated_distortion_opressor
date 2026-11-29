@@ -1,144 +1,165 @@
 #include "Attunement.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
-#include <set>
+#include <limits>
+#include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace oppressor;
+namespace allocationProbe { thread_local bool enabled = false; thread_local size_t count = 0; }
+void* operator new(std::size_t n)
+{
+    if (allocationProbe::enabled) ++allocationProbe::count;
+    if (auto* p = std::malloc(n == 0 ? 1 : n)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 namespace
 {
+constexpr double pi = 3.14159265358979323846;
 int checks = 0;
 void check(bool ok, const std::string& why) { ++checks; if (!ok) throw std::runtime_error(why); }
-constexpr int scales[8][12] {
-    {0,2,4,5,7,9,11}, {0,2,3,5,7,9,10}, {0,1,3,5,7,8,10}, {0,2,4,6,7,9,11},
-    {0,2,4,5,7,9,10}, {0,2,3,5,7,8,10}, {0,1,3,5,6,8,10}, {0,1,2,3,4,5,6,7,8,9,10,11}
-};
-void play(Attunement& a, int note, int channel = 1)
+void feed(Attunement& a, double sr, double seconds, const std::vector<double>& tones,
+          int block = 257, float gain = 0.2f, int stereo = 0)
 {
-    a.noteOn(channel, note, 100); a.advance(2400); a.noteOff(channel, note); a.advance(2400);
+    const int count = int(std::lround(sr * seconds));
+    std::vector<float> left((size_t) count), right((size_t) count);
+    uint32_t random = 0x713357ab;
+    for (int i = 0; i < count; ++i)
+    {
+        double x = 0;
+        if (tones.empty())
+        {
+            random ^= random << 13; random ^= random >> 17; random ^= random << 5;
+            x = double(random) / 2147483648.0 - 1;
+        }
+        else for (auto hz : tones) x += std::sin(i * 2 * pi * hz / sr) / std::sqrt(double(tones.size()));
+        left[(size_t) i] = float(x * gain); right[(size_t) i] = stereo == 1 ? -left[(size_t) i] : left[(size_t) i];
+        if (stereo == 2) left[(size_t) i] = 0;
+    }
+    const auto saved = left;
+    for (int offset = 0; offset < count; offset += block)
+        a.process(left.data() + offset, right.data() + offset, std::min(block, count - offset));
+    check(left == saved, "Analysis modified its input audio");
 }
-void settle(Attunement& a) { a.advance(6400); a.advance(6400); }
-int degree(int mode, int index, int root)
+void silence(Attunement& a, int samples)
 {
-    const int count = mode == 7 ? 12 : 7;
-    return root + 12 * (index / count) + scales[mode][index % count];
+    const std::vector<float> zero((size_t) samples);
+    a.process(zero.data(), nullptr, samples);
 }
 
-// Known pitch sets and melodic phrases must reach all 32 states through actual note analysis.
-void matrix()
+// Known audio frequencies must produce a meaningful spectral average, not a MIDI-derived guess.
+void spectralTests()
 {
-    std::set<int> reached;
-    for (int mode = 0; mode < 8; ++mode) for (int contour = 0; contour < 4; ++contour)
+    for (double sr : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {
-        Attunement a; a.prepare(48000);
-        const int count = mode == 7 ? 12 : 7;
-        if (contour == 0)
-        {
-            for (int n = 0; n < count; ++n) play(a, degree(mode, n, 48));
-            for (int n = 0; n < 48; ++n) play(a, 48);
-        }
-        else if (contour == 1)
-        {
-            for (int n = 0; n <= count; ++n) play(a, degree(mode, n, 48));
-            for (int n = count - 1; n >= 0; --n) play(a, degree(mode, n, 48));
-        }
-        else if (contour == 2)
-        {
-            if (mode == 7) for (int n : { 0,4,8,1,5,9,2,6,10,3,7,11,0 }) play(a, 48 + n);
-            else for (int index : { 0,2,4,1,3,5,2,4,6,3,5,7,0 }) play(a, degree(mode, index, 48));
-        }
-        else
-        {
-            for (int n = 0; n < 3; ++n)
-            {
-                for (int i = 0; i < count; ++i) a.noteOn(1, degree(mode, i, 48), 100);
-                a.advance(4800);
-                for (int i = 0; i < count; ++i) a.noteOff(1, degree(mode, i, 48));
-                a.advance(4800);
-            }
-        }
-        settle(a);
+        Attunement a; a.prepare(sr); silence(a, int(sr));
+        check(!a.reading().active, "Silent output is not idle");
+        feed(a, sr, 1, { 440 });
         auto r = a.reading();
-        const auto description = std::string(attunementModes[(size_t) mode]) + " / " + attunementContours[(size_t) contour];
-        check(r.active, description + " incorrectly idle");
-        check(r.emotion == mode * 4 + contour, description + " produced " + attunementEmotions[(size_t) r.emotion]);
-        check(r.tonic == 0, description + " tonic was not C");
-        check(r.confidence >= 70 && r.melodicity >= 0 && r.melodicity <= 100, description + " invalid confidence or melody");
-        reached.insert(r.emotion);
+        check(r.active && std::abs(r.averageToneHz - 440) < 5, "A440 mean tone was not detected");
+        check(r.tonic == 9 && r.contour() == 0, "Held A did not produce a stable tonal reading");
+        check(r.emotion >= 0 && r.emotion < 32, "Emotion index out of range");
+        feed(a, sr, 2, { 2000 });
+        check(std::abs(a.reading().averageToneHz - 2000) < 10, "Mean tone did not follow changing audio");
+        silence(a, int(sr));
+        check(!a.reading().active && a.reading().averageToneHz == 0, "Stopped output did not return to waiting");
     }
-    check(reached.size() == 32, "Not all 32 emotions are reachable");
+    Attunement mixture; mixture.prepare(48000);
+    feed(mixture, 48000, 1, { 440, 1760 });
+    check(std::abs(mixture.reading().averageToneHz - 1100) < 10, "Equal-power tone mixture did not average correctly");
+    Attunement noise; noise.prepare(48000); feed(noise, 48000, 1, {});
+    check(noise.reading().mode() == 7 && noise.reading().contour() == 3, "Noise did not produce a fractured/chromatic reading");
+    check(noise.reading().averageToneHz > 7000, "Noise mean tone is implausible");
 }
 
-// Note lifetime spans channels, overlapping presses and sustain; release and silence must clear activity.
-void lifetime()
+// Channel power is combined without cancellation, and Meltdown-scale values do not overflow the analyser.
+void robustnessTests()
 {
-    Attunement a; a.prepare(48000); settle(a); check(!a.reading().active, "No-MIDI state must wait");
-    a.noteOn(1, 60, 100); a.noteOn(2, 60, 100); settle(a);
-    a.noteOff(1, 60); a.advance(48000 * 4); check(a.reading().active, "Channel 1 release killed channel 2 note");
-    a.noteOff(2, 60); a.advance(48000 * 3); check(!a.reading().active, "Released MIDI did not become idle");
-    a.noteOn(1, 64, 100); a.sustain(1, true); a.noteOff(1, 64); a.advance(48000 * 10);
-    check(a.reading().active, "Sustained note incorrectly timed out");
-    a.sustain(1, false); a.advance(6400);
-    check(a.reading().active, "Long-held note lost its release grace interval");
-    a.advance(48000 * 3); check(!a.reading().active, "Pedal-up did not release note");
-    a.noteOn(1, 60, 100); a.noteOn(1, 60, 90); a.noteOff(1, 60); a.advance(48000 * 3);
-    check(a.reading().active, "Overlapping note-on lifetime lost");
-    a.noteOff(1, 60); a.advance(48000 * 3); check(!a.reading().active, "Overlapping note not released");
-    a.noteOn(16, 127, 127); a.sustain(16, true); a.allNotesOff(16, true); a.advance(48000 * 3);
-    check(!a.reading().active, "All Sound Off did not clear pedal-held notes");
-    a.noteOn(0, -1, 100); a.noteOn(17, 128, 100); a.noteOff(0, -1); a.sustain(17, true); settle(a);
-    check(!a.reading().active, "Invalid MIDI altered activity");
-    a.reset(); check(!a.reading().active, "Reset left stale emotion activity");
-}
-
-// Modal analysis should transpose and survive a rolling history rather than assuming C or a fixed clip length.
-void transposeAndWindow()
-{
-    for (int root = 0; root < 12; ++root)
+    Attunement mono, opposite, rightOnly, hot;
+    for (auto* a : { &mono, &opposite, &rightOnly, &hot }) a->prepare(48000);
+    feed(mono, 48000, 1, { 440 });
+    feed(opposite, 48000, 1, { 440 }, 257, 0.2f, 1);
+    feed(rightOnly, 48000, 1, { 440 }, 257, 0.2f, 2);
+    feed(hot, 48000, 1, { 440 }, 257, 1.0e30f);
+    const auto reference = mono.reading();
+    for (auto* a : { &opposite, &rightOnly, &hot })
     {
-        Attunement a; a.prepare(44100);
-        for (int i = 0; i < 7; ++i) play(a, 48 + root + scales[5][i]);
-        settle(a); check(a.reading().mode() == 5 && a.reading().tonic == root, "Minor mode did not transpose");
+        const auto r = a->reading();
+        check(r.active && std::abs(r.averageToneHz - reference.averageToneHz) <= 1, "Stereo polarity, one-sided audio or high energy broke the average");
+        check(r.emotion == reference.emotion, "Level or stereo polarity changed a held tone's emotion");
     }
-    Attunement a; a.prepare(48000);
-    for (int i = 0; i < 200; ++i) play(a, degree(0, i % 8, 48));
-    settle(a); check(a.reading().active && a.reading().emotion < 32, "History wrap failed");
-    a.advance(48000 * 3);
-    for (int i = 0; i < 7; ++i) play(a, 50 + scales[1][i]);
-    settle(a); check(a.reading().mode() == 1 && a.reading().tonic == 2, "Fresh phrase inherited old tonal centre");
+    std::vector<float> dc(48000, 0.8f);
+    mono.process(dc.data(), nullptr, int(dc.size()));
+    check(!mono.reading().active, "DC was mistaken for an audible tone");
+    dc[0] = std::numeric_limits<float>::quiet_NaN(); dc[1] = std::numeric_limits<float>::infinity();
+    mono.process(dc.data(), nullptr, int(dc.size()));
+    check(std::isfinite(mono.reading().averageToneHz), "Non-finite samples escaped analysis safeguards");
+    mono.reset(); check(mono.analysisCount() == 0 && !mono.reading().active, "Reset retained stale state");
+    feed(mono, 48000, 1, { 261.626 });
+    check(std::abs(mono.reading().averageToneHz - 262) < 5, "Reset did not clear the previous spectrum");
 }
 
-// Exactly eight analysis ticks per second, independent of sample rate, zero blocks or block partitioning.
+// Melodic movement is inferred from the actual output spectrum; no note messages are involved.
+void motionTests()
+{
+    Attunement flowing; flowing.prepare(48000);
+    for (double hz : {261.626,293.665,329.628,349.228,391.995,440.0,493.883,523.251})
+        feed(flowing, 48000, 0.3, { hz });
+    check(flowing.reading().contour() == 1, "Scalar output audio was not flowing");
+    Attunement angular; angular.prepare(48000);
+    for (double hz : {220.0,880.0,261.626,1046.502,293.665,1174.659})
+        feed(angular, 48000, 0.35, { hz });
+    check(angular.reading().contour() == 2, "Leaping output audio was not angular");
+    Attunement a, b; a.prepare(48000); b.prepare(48000);
+    feed(a, 48000, 1, { 440, 659.255 }, 1);
+    feed(b, 48000, 1, { 440, 659.255 }, 4097);
+    check(a.reading().emotion == b.reading().emotion && a.reading().averageToneHz == b.reading().averageToneHz,
+          "Analysis depends on audio block partition");
+}
+
+// Fixed sample-clock boundaries preserve 8Hz across rates, odd blocks, large blocks and zero blocks.
 void cadence()
 {
     for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) for (int block : { 1, 128, 4097, 384000 })
     {
-        Attunement a; a.prepare(rate); a.noteOn(1, 60, 100);
-        a.advance(0); check(a.analysisCount() == 0, "Zero block advanced analysis");
+        Attunement a; a.prepare(rate);
+        const std::vector<float> zero((size_t) block);
+        a.process(zero.data(), nullptr, 0); check(a.analysisCount() == 0, "Zero block advanced analysis");
         const int length = int(rate) * 2;
         for (int offset = 0; offset < length; offset += block)
         {
-            const auto size = std::min(block, length - offset);
-            a.advance(size);
-            const auto expected = uint64_t(double(offset + size) * 8 / rate);
-            check(a.analysisCount() == expected, "Attunement cadence depends on block size");
+            const int size = std::min(block, length - offset);
+            a.process(zero.data(), nullptr, size);
+            check(a.analysisCount() == uint64_t(double(offset + size) * 8 / rate), "Audio analysis cadence drifted");
         }
-        check(a.analysisCount() == 16, "Attunement did not update at 8Hz");
+        check(a.analysisCount() == 16, "Analysis was not 8Hz");
     }
-    Attunement a; a.prepare(48000); a.noteOn(1, 60, 100);
-    a.advance(5999); check(a.analysisCount() == 0 && !a.reading().active, "Attunement updated before 125ms");
-    a.advance(1); check(a.analysisCount() == 1 && a.reading().active, "Attunement missed 125ms boundary");
-    a.advance(0); check(a.analysisCount() == 1, "Zero block duplicated a tick");
+}
+
+void allocationTest()
+{
+    Attunement analyser; analyser.prepare(48000);
+    std::vector<float> signal(48000);
+    for (int i = 0; i < 48000; ++i) signal[(size_t) i] = float(0.2 * std::sin(2 * pi * 440 * i / 48000));
+    allocationProbe::count = 0; allocationProbe::enabled = true;
+    analyser.process(signal.data(), signal.data(), int(signal.size()));
+    allocationProbe::enabled = false;
+    check(allocationProbe::count == 0, "Audio analysis allocated during playback");
+    check(analyser.reading().active && analyser.analysisCount() == 8, "Allocation check did not execute FFT analysis");
 }
 }
 int main()
 {
     try
     {
-        matrix(); lifetime(); transposeAndWindow(); cadence();
-        std::cout << "PASS: " << checks << " MIDI attunement assertions; 32 reachable states, modes, contours, note lifetime and transposition.\n";
+        spectralTests(); robustnessTests(); motionTests(); cadence(); allocationTest();
+        std::cout << "PASS: " << checks << " audio-attunement assertions: spectra, stereo, silence, extreme levels, motion and 8Hz cadence.\n";
         return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL after " << checks << " checks: " << e.what() << '\n'; return 1; }

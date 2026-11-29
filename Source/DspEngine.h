@@ -57,6 +57,9 @@ private:
     float finite(float) noexcept;
     double sr = 96000, time = 0;
     float smoothing = 0.001f, delayTime = 375;
+    float delayTimeCoefficient = 0.001f;
+    float inputGain = 1, outputGain = 1, cachedInputDb = 0, cachedOutputDb = 0;
+    float crusherLevels = 512, cachedCrusherBits = 10, crusherClock = 18000;
     int coefficientCountdown = 0;
     uint32_t random = 0x713357ab;
     Settings target, current;

@@ -42,6 +42,7 @@ void DspEngine::prepare(double sampleRate)
 {
     sr = std::clamp(sampleRate, 8000.0, 768000.0);
     smoothing = coefficient(sr, 12);
+    delayTimeCoefficient = coefficient(sr, 80);
     for (auto& d : delay) d.assign((size_t) (sr * 2.5) + 8, 0);
     for (int n = 0; n < 63; ++n)
     {
@@ -57,6 +58,10 @@ void DspEngine::reset() noexcept
     for (auto& d : delay) std::fill(d.begin(), d.end(), 0);
     delayPos = 0; time = 0; coefficientCountdown = 0; random = 0x713357ab;
     current = target; delayTime = current.values[13][0]; fault.store(false);
+    cachedInputDb = current.inputDb; cachedOutputDb = current.outputDb;
+    inputGain = std::pow(10.0f, cachedInputDb / 20); outputGain = std::pow(10.0f, cachedOutputDb / 20);
+    cachedCrusherBits = std::max(2.0f, current.values[5][0] - 10 * current.death - current.organics * 2);
+    crusherLevels = std::pow(2.0f, cachedCrusherBits - 1);
     for (int i = 0; i < layerCount; ++i)
     {
         meters[(size_t) i].store(0);
@@ -193,10 +198,8 @@ float DspEngine::renderLayer(int layer, int channel, float x, float organic, flo
         }
         case 5: // Rubble: stochastic clocked sample/hold plus quantisation; Death commandeers only this layer and delay.
         {
-            const auto bits = std::max(2.0f, p[0] - 10 * current.death - organic * 2);
-            const auto levels = std::pow(2.0f, bits - 1);
-            const auto clock = p[1] / (1 + 30 * current.death + 2 * organic);
-            s.clock += clock * (1 + noise() * p[3] * 0.008f) / float(sr);
+            const auto levels = crusherLevels;
+            s.clock += crusherClock * (1 + noise() * p[3] * 0.008f) / float(sr);
             if (s.clock >= 1)
             {
                 s.clock -= std::floor(s.clock);
@@ -247,8 +250,13 @@ float DspEngine::renderLayer(int layer, int channel, float x, float organic, flo
         {
             s.hilbert[(size_t) s.hilbertPos] = x;
             float quadrature = 0;
-            for (int n = 0; n < 63; ++n)
-                quadrature += hilbertTaps[(size_t) n] * s.hilbert[(size_t) ((s.hilbertPos - n + 63) % 63)];
+            // Odd-indexed taps are exactly zero. Keep the same nonzero accumulation order without divisions.
+            int read = s.hilbertPos;
+            for (int n = 0; n < 63; n += 2)
+            {
+                quadrature += hilbertTaps[(size_t) n] * s.hilbert[(size_t) read];
+                read -= 2; if (read < 0) read += 63;
+            }
             const auto delayed = s.hilbert[(size_t) ((s.hilbertPos - 31 + 63) % 63)];
             s.hilbertPos = (s.hilbertPos + 1) % 63;
             auto& angle = shiftPhase[(size_t) channel];
@@ -285,7 +293,12 @@ void DspEngine::process(float* left, float* right, int samples) noexcept
         }
         if (--coefficientCountdown <= 0) { updateCoefficients(); coefficientCountdown = 32; }
         phase[0] = cycle(phase[0] + current.values[10][3] / float(sr));
-        const auto inputGain = std::pow(10.0f, current.inputDb / 20);
+        // Share frame-wide math between channels and retain exact cached values while controls are stationary.
+        if (current.inputDb != cachedInputDb) { cachedInputDb = current.inputDb; inputGain = std::pow(10.0f, cachedInputDb / 20); }
+        if (current.outputDb != cachedOutputDb) { cachedOutputDb = current.outputDb; outputGain = std::pow(10.0f, cachedOutputDb / 20); }
+        const auto bits = std::max(2.0f, current.values[5][0] - 10 * current.death - current.organics * 2);
+        if (bits != cachedCrusherBits) { cachedCrusherBits = bits; crusherLevels = std::pow(2.0f, bits - 1); }
+        crusherClock = current.values[5][1] / (1 + 30 * current.death + 2 * current.organics);
         const float dry[2] { finite(left[n]), finite(right[n]) };
         float frame[2] { dry[0] * inputGain * (1 + current.pressure * 3), dry[1] * inputGain * (1 + current.pressure * 3) };
         for (int slot = 0; slot < layerCount; ++slot)
@@ -298,7 +311,7 @@ void DspEngine::process(float* left, float* right, int samples) noexcept
                 // Delay time is interpolated; tempo changes and dragging do not jump the read head.
                 static constexpr float beats[] { 0.125f, 0.25f, 0.5f, 1, 1.5f, 2, 3, 4 };
                 const auto requested = target.sync ? float(60000.0 / target.bpm) * beats[target.division] : current.values[13][0];
-                delayTime += coefficient(sr, 80) * (std::clamp(requested, 10.0f, 2400.0f) - delayTime);
+                delayTime += delayTimeCoefficient * (std::clamp(requested, 10.0f, 2400.0f) - delayTime);
                 float echoes[2] {};
                 for (int c = 0; c < 2; ++c)
                 {
@@ -339,9 +352,8 @@ void DspEngine::process(float* left, float* right, int samples) noexcept
             }
             peaks[(size_t) l] = std::max(peaks[(size_t) l], std::max(std::abs(frame[0]), std::abs(frame[1])));
         }
-        const auto gain = std::pow(10.0f, current.outputDb / 20);
-        left[n] = protect(finite(mix(dry[0], frame[0], current.wet) * gain), target.meltdown);
-        right[n] = protect(finite(mix(dry[1], frame[1], current.wet) * gain), target.meltdown);
+        left[n] = protect(finite(mix(dry[0], frame[0], current.wet) * outputGain), target.meltdown);
+        right[n] = protect(finite(mix(dry[1], frame[1], current.wet) * outputGain), target.meltdown);
         time += 1 / sr;
     }
     for (int l = 0; l < layerCount; ++l)

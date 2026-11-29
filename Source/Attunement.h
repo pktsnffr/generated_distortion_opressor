@@ -1,11 +1,13 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <complex>
 #include <cstdint>
+#include <vector>
 
 namespace oppressor
 {
-// Eight inferred tonal families x four melodic behaviours produce exactly 32 discrete emotions.
+// Eight tonal families and four audio-contour categories retain the 32 existing emotes.
 inline constexpr std::array<const char*, 8> attunementModes {
     "Ionian", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Aeolian", "Locrian", "Chromatic"
 };
@@ -24,37 +26,39 @@ struct AttunementReading
 {
     int emotion = 0, tonic = 0, confidence = 0, melodicity = 0;
     bool active = false;
+    float averageToneHz = 0;
     int mode() const noexcept { return emotion / 4; }
     int contour() const noexcept { return emotion % 4; }
 };
 
-// Fixed storage and a single atomic publication keep MIDI analysis independent of the GUI and DSP.
+// Prepared FFT storage is reused at 8 Hz; the audio tap is read-only and has no MIDI input.
 class Attunement
 {
 public:
     static constexpr int updateRateHz = 8;
-    void prepare(double sampleRate) noexcept;
+    void prepare(double sampleRate);
     void reset() noexcept;
-    void advance(int samples) noexcept;
-    void noteOn(int channel, int note, int velocity) noexcept;
-    void noteOff(int channel, int note) noexcept;
-    void sustain(int channel, bool down) noexcept;
-    void allNotesOff(int channel, bool immediate = false) noexcept;
+    void process(const float* left, const float* right, int samples) noexcept;
+    void processFrame(float left, float right) noexcept;
     AttunementReading reading() const noexcept;
     uint64_t analysisCount() const noexcept { return updates.load(std::memory_order_relaxed); }
+
 private:
-    struct Key { uint8_t presses = 0, velocity = 0; };
-    struct Onset { double time = -100; int note = 0; float weight = 0; };
     void analyse() noexcept;
+    void transform() noexcept;
     void publish(const AttunementReading&) noexcept;
-    static bool valid(int channel, int note) noexcept;
-    std::array<std::array<Key, 128>, 16> keys {};
-    std::array<bool, 16> pedals {};
-    std::array<Onset, 64> history {};
-    int cursor = 0, sounding = 0, pending = -1, confirmations = 0;
-    double sr = 48000, now = 0, lastEvent = -100;
-    uint64_t sampleClock = 0, nextTick = 1;
-    std::atomic<uint64_t> updates { 0 };
-    std::atomic<uint32_t> display { 0 };
+    std::array<std::vector<float>, 2> ring;
+    std::vector<std::complex<float>> scratch, twiddles;
+    std::vector<float> window, power;
+    std::vector<unsigned> reverse;
+    std::array<float, 12> chroma {};
+    std::array<int, 16> pitchTrail {};
+    size_t fftSize = 0, writePosition = 0, pitchPosition = 0;
+    double sr = 48000, hopEnergy = 0;
+    uint64_t sampleClock = 0, nextTick = 1, nextBoundary = 6000;
+    unsigned hopSamples = 0;
+    float averageTone = 0, averageFlatness = 0;
+    int anchor = -1, silentTicks = 0, pending = -1, confirmations = 0;
+    std::atomic<uint64_t> updates { 0 }, display { 0 };
 };
 }

@@ -1,74 +1,53 @@
-# Attunement: 32 faces in the furnace glass
+# Attunement
 
-The top-left monitor is a fixed **128×128 logical-pixel canvas**. It displays
-exactly 32 discrete emotional states driven by incoming MIDI, not by a random
-timer. Higher-DPI hosts may scale those logical pixels. Each state has a distinct
-pixel portrait and name, with modal ornaments and contour-driven eyes/mouth.
-The monitor follows the normal/Meltdown palette; Organics remains independent.
+The top-left 128×128 emote follows the **final stereo output audio** at 8 Hz.
+No MIDI routing is needed. Silence shows **Awaiting audio**. The Hz readout is
+a rolling **spectral average**, not a fundamental-frequency tuner.
 
-## Feed the monitor in Ableton Live
+## Analysis
 
-1. Put Distortion Oppressor on an audio track carrying the sound to process.
-2. Create a MIDI track. Show Live's In/Out routing controls.
-3. In the MIDI track's **MIDI To** selectors, choose the audio track containing
-   the effect, then choose **Distortion Oppressor** as the device destination.
-4. Play a MIDI clip, or select a MIDI input and use the appropriate monitoring /
-   arm settings for live playing. The emote should leave **Awaiting MIDI**.
+- A read-only tap observes the samples sent to the host after dry/wet mix,
+  output gain, route fade and output protection.
+- A prepared 2048–4096-point Hann-window FFT runs every 125ms. The size is capped
+  to bound periodic work. Left/right powers are added, so opposite-polarity or
+  one-sided stereo does not disappear through mono cancellation.
+- DC is removed for analysis. The power-weighted spectral centroid between
+  40Hz and 20kHz (below Nyquist) is averaged over recent frames for the Hz value.
+- Smoothed pitch-class evidence estimates seven modal families; noisy or poorly
+  fitting spectra select Chromatic. Recent dominant-pitch movement distinguishes
+  held, flowing and angular material; broadband noise selects fractured.
+- Two agreeing classifications stabilize changes. The display also refreshes
+  at 8 Hz. Averaging and the analysis window make this a recent-tone display,
+  not a sample-instantaneous meter.
+- Output below approximately -100dBFS RMS becomes idle. After half a second of
+  silence, tonal history is cleared. Delay tails remain visible while audible.
+- High finite Meltdown levels are normalized **only inside the analyser** before
+  the FFT. This adds no audio limiter and never changes the output samples.
 
-This uses the VST3 event input. Existing installations may need Live to rescan
-the updated plugin before the device appears as a MIDI destination. The audio
-effect still needs an audio source; it is not a synthesizer. It consumes MIDI
-for analysis, emits no MIDI, and does not change audio in response to notes.
-Actual Live routing must be checked in the Windows host; automated plugin tests
-verify event reception, not Live's particular routing UI.
+## States
 
-## Emotional map
-
-| Estimated family | Held / ritual | Flowing / melodic | Angular / leaping | Fractured / dense |
+| Family | Held | Flowing | Angular | Fractured |
 | --- | --- | --- | --- | --- |
-| Ionian (major) | Content | Joyful | Exhilarated | Ecstatic |
+| Ionian | Content | Joyful | Exhilarated | Ecstatic |
 | Dorian | Resolute | Curious | Defiant | Feral |
 | Phrygian | Wary | Ominous | Wrathful | Possessed |
 | Lydian | Dreaming | Wonderstruck | Weightless | Transcendent |
 | Mixolydian | Wry | Playful | Swaggering | Reckless |
-| Aeolian (natural minor) | Pensive | Mournful | Desolate | Grieving |
+| Aeolian | Pensive | Mournful | Desolate | Grieving |
 | Locrian | Uneasy | Paranoid | Dreadful | Terrified |
-| Chromatic / poor modal fit | Numb | Conflicted | Fractured | Unhinged |
+| Chromatic | Numb | Conflicted | Fractured | Unhinged |
 
-![All 32 actual emotes: modal families across columns, melodic behaviours down rows](../assets/attunement-32.png)
+![32 emotes](../assets/attunement-32.png)
 
-## What it measures
+Distortion, harmonics, chords and shared scales make modal inference ambiguous.
+The labels are visual interpretations of audio features, not objective emotion
+measurements or guaranteed musical-key detection.
 
-- A rolling history of up to 64 note onsets / eight seconds contributes
-  velocity-weighted, gradually decaying pitch-class evidence. Currently held
-  notes also contribute, with channel-aware releases and sustain-pedal handling.
-- Seven diatonic modes are evaluated at all twelve candidate tonics. Scale
-  coverage, tonic repetition, phrase onset and bass evidence guide the estimate.
-  Dense chromatic material or poor scale fit selects the eighth family.
-- Onsets within 35ms form a chord group. The top-note path between groups,
-  repetition, step/leap balance and chord density determine the melodic category.
-  A chromatic scalar line can be flowing; a diatonic chord cluster can be fractured.
-- Analysis runs at fixed 125ms sample-clock boundaries (8 Hz), including inside
-  large blocks. The emote display has its own 125ms refresh timer. Two agreeing estimates
-  stabilize state changes; the first active estimate can appear immediately.
-- The display waits two seconds after the last release/pedal event when nothing
-  is held. Sustained notes remain active. A new phrase after the idle interval
-  clears old note history. Host playback preparation/release clears the analyser.
-- Shared pitch collections make relative modes and tonic inference ambiguous.
-  Short fragments provide less evidence. The displayed `~` percentage is a
-  heuristic fit score, not a calibrated probability or an objective emotion
-  measurement. Non-diatonic scales are approximated by the best available family.
+## Verification
 
-## Implementation and checks
-
-Analysis uses fixed arrays, sample-offset event timing and one packed atomic
-reading for the editor. It runs with the editor closed, allocates no buffers in
-the audio callback, and ignores large SysEx without copying it. It introduces
-no processing layer, host parameter, audio modulation or audio latency.
-
-`midi_attunement` tests known modal/contour phrases reaching all 32 states,
-transposition, rolling history, idle expiry, channel separation, repeated note
-lifetimes, sustain and All Sound Off. Plugin integration tests feed real MIDI
-buffers and verify bit-identical audio against an instance without MIDI.
-The render test checks top-left placement and 128×128 size at both editor sizes,
-and compares the portrait pixels of every pair of states to ensure uniqueness.
+Tests cover known frequencies and equal-power mixtures, spectral changes,
+noise, stereo cancellation, one-sided audio, DC, non-finite and very large
+samples, silence, melodic movement, block partitioning, exact 8Hz cadence and
+no allocations during analysis. Wrapper tests independently analyse its final
+output and require the same reading, prove MIDI cannot drive the display, and
+verify input audio attenuated below the output threshold remains idle.

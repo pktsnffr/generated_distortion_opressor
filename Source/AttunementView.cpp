@@ -5,7 +5,7 @@ AttunementWindow::AttunementWindow(OppressorProcessor& p) : processor(p)
     setName("Attunement"); setComponentID("attunement");
     displayed = processor.attunementReading();
     startTimerHz(oppressor::Attunement::updateRateHz);
-    setTooltip("ATTUNEMENT: 32 MIDI-reactive emotions. Estimated tonal mode + held / flowing / angular / fractured contour. Route MIDI to this audio effect in Live. No MIDI = waiting; audio is unchanged.");
+    setTooltip("Attunement follows the recent average tone of the final stereo output at 8 Hz. No MIDI routing is needed.");
 }
 void AttunementWindow::paint(juce::Graphics& g)
 {
@@ -83,10 +83,8 @@ void AttunementWindow::drawEmote(juce::Graphics& g, const oppressor::AttunementR
     else g.fillRect(52, 74 + family % 2 * 3, 24, 3);
     g.restoreState();
     g.setColour(r.active ? p.text : p.muted); g.setFont(juce::FontOptions(12).withStyle("Bold"));
-    g.drawFittedText(r.active ? oppressor::attunementEmotions[(size_t) r.emotion] : "Awaiting MIDI", 4, 97, 120, 15, juce::Justification::centred, 1);
-    static constexpr const char* roots[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    g.drawFittedText(r.active ? oppressor::attunementEmotions[(size_t) r.emotion] : "Awaiting audio", 4, 97, 120, 15, juce::Justification::centred, 1);
     g.setFont(juce::FontOptions(8.5f)); g.setColour(p.muted);
-    const auto estimate = (family == 7 ? juce::String() : juce::String(roots[r.tonic]) + " ")
-        + oppressor::attunementModes[(size_t) family] + " ~" + juce::String(r.confidence) + "%";
+    const auto estimate = juce::String(int(r.averageToneHz)) + " Hz";
     if (r.active) g.drawFittedText(estimate, 3, 113, 122, 11, juce::Justification::centred, 1);
 }

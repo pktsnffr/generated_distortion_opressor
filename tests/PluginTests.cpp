@@ -85,43 +85,64 @@ void hostTests()
     restored.restoreFactory();
     check(restored.getOrder() == oppressor::Settings().order, "Factory route reset failed");
     check(restored.state.getRawParameterValue("meltdown")->load() == 0, "Factory reset left Meltdown on");
+    // Cancelling a reorder during its fade must return to the original route at full level.
+    OppressorProcessor cancelled;
+    set(cancelled, "lock", 0); set(cancelled, "wet", 0); set(cancelled, "output", 0);
+    cancelled.prepareToPlay(48000, 64);
+    juce::AudioBuffer<float> held(2, 64); juce::MidiBuffer empty;
+    cancelled.moveLayer(13, 0);
+    for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill(held.getWritePointer(c), 0.2f, 64);
+    cancelled.processBlock(held, empty); cancelled.moveLayer(13, 13);
+    for (int i = 0; i < 10; ++i)
+    {
+        for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill(held.getWritePointer(c), 0.2f, 64);
+        cancelled.processBlock(held, empty);
+    }
+    check(cancelled.outputLevel() > 0.15f, "Cancelled route change left output muted");
 }
 
-// MIDI changes analysis only: the same audio must remain bit-identical with and without incoming notes.
-void midiTests()
+// The analyser must see final audible samples (not input or MIDI) while leaving those samples unchanged.
+void audioTapTests()
 {
     OppressorProcessor withMidi, withoutMidi;
-    check(withMidi.acceptsMidi() && !withMidi.producesMidi(), "Effect MIDI capabilities incorrect");
+    check(!withMidi.acceptsMidi() && !withMidi.producesMidi(), "Effect should not request MIDI");
     withMidi.prepareToPlay(48000, 128); withoutMidi.prepareToPlay(48000, 128);
-    juce::AudioBuffer<float> audio(2, 4800), reference(2, 4800); juce::MidiBuffer midi, empty;
-    constexpr int notes[] { 60,62,64,65,67,69,71,72,71,69,67,65,64,62,60 };
-    for (int note : notes)
+    oppressor::Attunement reference; reference.prepare(48000);
+    juce::AudioBuffer<float> audio(2, 4800), comparison(2, 4800); juce::MidiBuffer midi, empty;
+    for (int frame = 0; frame < 12; ++frame)
     {
         for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
-            audio.setSample(c, i, 0.2f * std::sin(float(i * 2 * oppressor::pi * 213 / 48000)));
-        reference.makeCopyOf(audio);
-        midi.addEvent(juce::MidiMessage::noteOn(1, note, (juce::uint8) 100), 100);
-        midi.addEvent(juce::MidiMessage::noteOff(1, note), 4700);
-        withMidi.processBlock(audio, midi); withoutMidi.processBlock(reference, empty);
-        check(midi.isEmpty(), "Analysis-only MIDI leaked to plugin output");
+            audio.setSample(c, i, 0.2f * std::sin(float((frame * 4800 + i) * 2 * oppressor::pi * 440 / 48000)));
+        comparison.makeCopyOf(audio);
+        midi.addEvent(juce::MidiMessage::noteOn(1, frame + 48, (juce::uint8) 100), 100);
+        withMidi.processBlock(audio, midi); withoutMidi.processBlock(comparison, empty);
+        reference.process(audio.getReadPointer(0), audio.getReadPointer(1), audio.getNumSamples());
+        check(midi.isEmpty(), "Ignored MIDI leaked to output");
         for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
-            check(audio.getSample(c, i) == reference.getSample(c, i), "Attunement modified the audio");
+            check(audio.getSample(c, i) == comparison.getSample(c, i), "MIDI changed output audio");
     }
-    const auto r = withMidi.attunementReading();
-    check(r.active && r.mode() == 0 && r.contour() == 1 && r.tonic == 0, "Processor did not publish flowing C Ionian");
-    audio.setSize(2, 144000); audio.clear(); withMidi.processBlock(audio, midi);
-    check(!withMidi.attunementReading().active, "Processor did not expire released MIDI");
-    // Large SysEx must be ignored safely; pedal-held notes must survive long blocks and then release.
-    std::array<juce::uint8, 2048> sysex {};
-    midi.addEvent(juce::MidiMessage::createSysExMessage(sysex.data(), (int) sysex.size()), 0);
-    midi.addEvent(juce::MidiMessage::noteOn(2, 64, (juce::uint8) 100), 1);
-    midi.addEvent(juce::MidiMessage::controllerEvent(2, 64, 127), 2);
-    midi.addEvent(juce::MidiMessage::noteOff(2, 64), 3);
-    audio.clear(); withMidi.processBlock(audio, midi);
-    check(withMidi.attunementReading().active, "Processor ignored sustain pedal");
-    midi.addEvent(juce::MidiMessage::controllerEvent(2, 120, 0), 0);
-    audio.clear(); withMidi.processBlock(audio, midi);
-    check(!withMidi.attunementReading().active, "Processor ignored All Sound Off");
+    const auto actual = withMidi.attunementReading(), expected = reference.reading();
+    check(actual.active && actual.averageToneHz > 40, "Audio alone did not drive Attunement");
+    check(actual.emotion == expected.emotion && actual.averageToneHz == expected.averageToneHz,
+          "Attunement did not analyse the exact final output");
+    check(actual.emotion == withoutMidi.attunementReading().emotion, "MIDI influenced the audio emote");
+
+    // Loud input with enough attenuation must be silent to the monitor: it is an output tap.
+    OppressorProcessor attenuated;
+    for (int l = 0; l < oppressor::layerCount; ++l) set(attenuated, OppressorProcessor::enableParam(l), 0);
+    set(attenuated, "input", -60); set(attenuated, "output", -60); set(attenuated, "wet", 100);
+    attenuated.prepareToPlay(48000, 128);
+    for (int block = 0; block < 10; ++block)
+    {
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
+            audio.setSample(c, i, 0.5f * std::sin(float(i * 2 * oppressor::pi * 440 / 48000)));
+        attenuated.processBlock(audio, empty);
+    }
+    check(!attenuated.attunementReading().active, "Attunement listened before output gain");
+    OppressorProcessor notesOnly; notesOnly.prepareToPlay(48000, 128);
+    audio.clear(); midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
+    notesOnly.processBlock(audio, midi);
+    check(!notesOnly.attunementReading().active, "MIDI alone activated audio Attunement");
 }
 
 // Optional software-rendered editor captures also exercise component creation, resizing and destruction.
@@ -130,12 +151,14 @@ void renderUi(const juce::File& directory)
     directory.createDirectory();
     OppressorProcessor p;
     p.prepareToPlay(48000, 128);
-    // Feed a real melodic MIDI fixture so editor captures exercise the active Attunement display.
-    juce::AudioBuffer<float> silence(2, 4800); juce::MidiBuffer notes;
+    // Feed a real audio melody so captures show the final output's measured spectral tone.
+    juce::AudioBuffer<float> signal(2, 4800); juce::MidiBuffer notes;
     for (int note : { 60,62,64,65,67,69,71,72,71,69,67,65,64,62,60 })
     {
-        silence.clear(); notes.addEvent(juce::MidiMessage::noteOn(1, note, (juce::uint8) 100), 0);
-        notes.addEvent(juce::MidiMessage::noteOff(1, note), 4700); p.processBlock(silence, notes);
+        const auto hz = 440 * std::pow(2.0, double(note - 69) / 12);
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
+            signal.setSample(c, i, float(0.2 * std::sin(2 * oppressor::pi * hz * i / 48000)));
+        p.processBlock(signal, notes);
     }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     editor->setSize(1320, 980);
@@ -184,7 +207,7 @@ void renderUi(const juce::File& directory)
     for (int state = 0; state < 32; ++state)
     {
         juce::Image emote(juce::Image::RGB, 128, 128, true); juce::Graphics glyph(emote);
-        AttunementWindow::drawEmote(glyph, { state, 0, 95, 75, true }, MillPalette::get(false));
+        AttunementWindow::drawEmote(glyph, { state, 0, 95, 75, true, 440 }, MillPalette::get(false));
         portraits[(size_t) state] = emote.getClippedImage({ 5, 23, 118, 73 });
         for (int earlier = 0; earlier < state; ++earlier)
         {
@@ -203,9 +226,9 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
-        hostTests(); midiTests(); displayTests();
+        hostTests(); audioTapTests(); displayTests();
         if (argc == 3 && juce::String(argv[1]) == "--render") renderUi(juce::File(juce::String(argv[2])));
-        std::cout << "PASS: " << checks << " plugin assertions: automation, state, routes, layouts, MIDI attunement and unchanged audio.\n";
+        std::cout << "PASS: " << checks << " plugin assertions: automation, state, routes, layouts, output-audio attunement and MIDI independence.\n";
         return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

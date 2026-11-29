@@ -1,6 +1,6 @@
 # Distortion Oppressor
 
-Current version: **0.1.1**. Check the VST3 version when replacing an older build.
+Current version: **0.2.0**. Check the VST3 version when replacing an older build.
 
 ## Windows x64
 
@@ -48,11 +48,11 @@ Click a value to type. Values display at most three decimal places.
 - **Organics:** wet, squelchy modulation across the pipeline; its fleshy palette stays fixed.
 - **Death:** bitcrushing and feedback, with a skull melting into green sludge.
 - **Meltdown:** removes output and feedback protection. Extreme levels are possible.
-- **Attunement:** top-left 128×128 MIDI emote with 32 states, updated at 8 Hz.
+- **Attunement:** top-left 128×128 emote with 32 states, following the final stereo output's average tone at 8 Hz.
 
-To drive Attunement in Live, route a MIDI track's **MIDI To** to the audio track,
-then select **Distortion Oppressor** as the device destination.
-MIDI changes the emote only. [State map and routing](docs/ATTUNEMENT.md).
+Attunement works automatically from audio. Its Hz readout is a rolling spectral
+average after mix, gain and output protection; no MIDI routing is needed.
+[Analysis and state map](docs/ATTUNEMENT.md).
 
 ![Normal interface](assets/normal.png)
 
@@ -64,7 +64,7 @@ JUCE 8.0.6 is fetched with a pinned SHA-256. The chain uses 2× oversampling,
 smoothed parameters, preallocated audio buffers, and saved layer ordering.
 Existing parameter IDs and fourteen-layer sessions are retained.
 
-DSP and MIDI tests without GUI dependencies:
+DSP and output-audio analysis tests without GUI dependencies:
 
 ```sh
 cmake -S . -B build-core -DOPPRESSOR_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
@@ -84,5 +84,7 @@ xvfb-run -a ctest --test-dir build --output-on-failure
 Windows CI runs the same PowerShell commands, tests repeatable packaging and
 installation, validates the VST3 with pluginval, and captures the interface.
 Actual Ableton Live testing is still required.
+
+[Performance measurements and benchmark commands](docs/PERFORMANCE.md).
 
 [DSP](docs/DSP.md) · [Validation](docs/VALIDATION.md) · [Licences](THIRD_PARTY_NOTICES.md)

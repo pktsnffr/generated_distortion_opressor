@@ -74,6 +74,9 @@ and clears poisoned local history; it does not clamp large finite signals.
 - Render allocates no buffers or locks. Playback setup allocates two 2.5-second
   delay buffers. Sample rates from 44.1 to 192kHz are exercised by core tests;
   the host wrapper also tests 44.1/48/96kHz mono and stereo.
+- Attunement observes final host-rate output in the existing write loop, with no
+  MIDI dependency. Its prepared FFT runs at 8Hz; see [analysis](ATTUNEMENT.md)
+  and [processing measurements](PERFORMANCE.md).
 - Reservoir sync supports divisions from 1/32 through one bar, clamped to 2.4s
   at slow tempos. Missing/invalid BPM falls back to 120. Time modulation
   deliberately creates pitch bends.

@@ -14,12 +14,12 @@
   parameters recall from binary XML state; malformed state is ignored; mono
   and stereo run at 44.1/48/96kHz; oversampling latency is reported; 4097-sample
   host blocks work despite a 128-sample preparation limit; route changes and
-  factory reset work. Real MIDI buffers drive Attunement while the same audio
-  remains bit-identical to an instance without MIDI; sustain, idle expiry and
-  All Sound Off are exercised through the wrapper.
-- **MIDI Attunement:** all 32 emotions are reached by modal/contour phrases;
-  transposition, history wrap, channel separation, overlapping notes, sustain,
-  idle expiry and fresh-phrase reset are verified.
+  factory reset work. A cancelled reorder must recover full output. Attunement
+  is compared with an independent analyser fed the actual final output; MIDI
+  cannot activate or alter it, and output attenuation makes the display idle.
+- **Audio Attunement:** known tones and mixtures, noise, opposite-polarity and
+  one-sided stereo, DC, very large and non-finite samples, silence, frequency
+  movement, block independence and allocation-free FFT processing are verified.
   Cadence tests require exactly eight ticks per second across 44.1/48/96/192kHz
   with one-sample, irregular and multi-second blocks, including zero-block checks.
 
@@ -74,10 +74,10 @@ Linux cloud environment. Automated tests alone do not certify Live compatibility
    is not part of this plugin. Avoid testing unsafe levels on unprotected speakers.
 8. Run offline export and compare real-time behavior. Check CPU/dropouts with
    multiple instances; test transport stop/start, bypass, removal and reopening.
-9. Follow [Attunement routing](ATTUNEMENT.md), feed modal scales, stepwise lines,
-   repeated notes, leaps and chord clusters, and verify the emote changes. Test
-   sustain/release and the waiting state without MIDI. Reopen the editor while
-   MIDI plays and confirm the current analysis appears; audio must be unaffected.
+9. Feed audio without MIDI and verify Attunement's tone/emote follows the output.
+   Change distortion, wet mix and output gain; check the display reacts to the
+   audible result, including delay tails. Silence should show Awaiting audio.
+   Reopen the editor during playback and confirm the current analysis appears.
 
 Record Windows/Live versions, audio device, sample rate, buffer size and results
 when completing this checklist.

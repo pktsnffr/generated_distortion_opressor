@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(DistortionOppressor VERSION 0.1.1 LANGUAGES C CXX)
+project(DistortionOppressor VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -28,7 +28,9 @@ if(OPPRESSOR_BUILD_TESTS)
   add_test(NAME dsp COMMAND oppressor_dsp_tests)
   add_executable(oppressor_attunement_tests tests/AttunementTests.cpp)
   target_link_libraries(oppressor_attunement_tests PRIVATE oppressor_dsp)
-  add_test(NAME midi_attunement COMMAND oppressor_attunement_tests)
+  add_test(NAME audio_attunement COMMAND oppressor_attunement_tests)
+  add_executable(oppressor_dsp_benchmark tests/Performance.cpp)
+  target_link_libraries(oppressor_dsp_benchmark PRIVATE oppressor_dsp)
 endif()
 
 if(OPPRESSOR_BUILD_PLUGIN)
@@ -54,7 +56,7 @@ if(OPPRESSOR_BUILD_PLUGIN)
     PRODUCT_NAME "Distortion Oppressor"
     DESCRIPTION "Distortion and delay"
     FORMATS VST3 Standalone VST3_CATEGORIES Fx Distortion Delay
-    IS_SYNTH FALSE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
+    IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_AUTO_MANIFEST TRUE)
   target_sources(DistortionOppressor PRIVATE

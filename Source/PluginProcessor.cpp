@@ -137,44 +137,29 @@ void OppressorProcessor::releaseResources() { oversampling.reset(); engine.reset
 void OppressorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    // MIDI drives only the emote analyser, using host sample positions; no notes are generated or passed out.
-    int midiPosition = 0;
-    for (const auto metadata : midi)
-    {
-        const int offset = std::clamp(metadata.samplePosition, midiPosition, buffer.getNumSamples());
-        attunement.advance(offset - midiPosition); midiPosition = offset;
-        // Read short messages in-place; constructing an owning MidiMessage could allocate for SysEx.
-        if (metadata.numBytes < 1) continue;
-        const auto* data = metadata.data;
-        const int status = data[0], channel = (status & 15) + 1;
-        if (status == 0xff) { attunement.reset(); continue; }
-        if (metadata.numBytes < 3) continue;
-        if ((status & 0xf0) == 0x90) attunement.noteOn(channel, data[1], data[2]);
-        else if ((status & 0xf0) == 0x80) attunement.noteOff(channel, data[1]);
-        else if ((status & 0xf0) == 0xb0)
-        {
-            const int controller = data[1];
-            if (controller == 64) attunement.sustain(channel, data[2] >= 64);
-            else if (controller == 120 || controller == 123) attunement.allNotesOff(channel, controller == 120);
-            else if (controller == 121) attunement.sustain(channel, false);
-        }
-    }
-    attunement.advance(buffer.getNumSamples() - midiPosition); midi.clear();
+    midi.clear(); // The audio effect no longer requests or interprets MIDI events.
     const int channels = std::min(2, buffer.getNumChannels());
     if (channels == 0) return;
+    // One coherent control/transport snapshot per host block, reused by all preallocated chunks.
+    auto settings = snapshot();
+    if (auto* head = getPlayHead()) if (auto position = head->getPosition())
+        if (auto bpm = position->getBpm()) settings.bpm = *bpm;
+    engine.setSettings(settings);
+    const auto desiredRoute = routing.load();
     float inPeak = 0, outPeak = 0;
     for (int start = 0; start < buffer.getNumSamples(); start += maximumBlock)
     {
         const int count = std::min(maximumBlock, buffer.getNumSamples() - start);
-        if (routing.load() != activeRoute)
+        if (desiredRoute != activeRoute)
         {
             routeGain.setTargetValue(0);
-            if (!routeGain.isSmoothing()) { activeRoute = routing.load(); routeGain.setTargetValue(1); }
+            if (!routeGain.isSmoothing())
+            {
+                activeRoute = desiredRoute; routeGain.setTargetValue(1);
+                unpack(activeRoute, settings.order); engine.setSettings(settings);
+            }
         }
-        auto settings = snapshot();
-        if (auto* head = getPlayHead()) if (auto position = head->getPosition())
-            if (auto bpm = position->getBpm()) settings.bpm = *bpm;
-        engine.setSettings(settings);
+        else if (routeGain.getTargetValue() != 1) routeGain.setTargetValue(1); // A cancelled drag must not leave the fade muted.
         for (int c = 0; c < 2; ++c)
         {
             stereo.copyFrom(c, 0, buffer, std::min(c, channels - 1), start, count);
@@ -188,11 +173,15 @@ void OppressorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
         for (int n = 0; n < count; ++n)
         {
             const auto routeLevel = routeGain.getNextValue();
+            float final[2] {};
             for (int c = 0; c < channels; ++c)
             {
                 const auto out = oppressor::DspEngine::protect(stereo.getSample(c, n) * routeLevel, settings.meltdown);
+                final[c] = out;
                 buffer.setSample(c, start + n, out); outPeak = std::max(outPeak, std::abs(out));
             }
+            // Tap the final post-mix, post-gain, post-protection output in this existing loop.
+            attunement.processFrame(final[0], channels == 1 ? final[0] : final[1]);
         }
     }
     inputMeter.store(inPeak); outputMeter.store(outPeak);
