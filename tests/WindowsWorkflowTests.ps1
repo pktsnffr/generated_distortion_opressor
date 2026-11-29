@@ -13,6 +13,10 @@ if (-not (Test-Path -LiteralPath $bundle)) { throw 'Install did not preserve the
 $bytes = [IO.File]::ReadAllBytes($bundle)
 $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
 if ([BitConverter]::ToUInt16($bytes, $peOffset + 4) -ne 0x8664) { throw 'Installed module is not Windows x64.' }
+$version = [Diagnostics.FileVersionInfo]::GetVersionInfo($bundle).ProductVersion
+$project = Get-Content (Join-Path $repo 'CMakeLists.txt') -Raw
+$expected = [regex]::Match($project, 'project\(DistortionOppressor VERSION ([0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
+if (-not $expected -or $version -ne $expected) { throw "Installed version was $version, expected $expected." }
 $cache = Get-Content (Join-Path $build 'CMakeCache.txt') -Raw
 if ($cache -notmatch 'CMAKE_GENERATOR:INTERNAL=Ninja') { throw 'Build did not use Ninja.' }
 if (-not (Test-Path (Join-Path $repo 'dist\Distortion-Oppressor-Windows-x64.zip'))) { throw 'Package ZIP missing.' }

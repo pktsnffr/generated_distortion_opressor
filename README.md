@@ -1,5 +1,7 @@
 # Distortion Oppressor
 
+Current version: **0.1.1**. Check the VST3 version when replacing an older build.
+
 ## Windows x64
 
 Install Git, CMake 3.24+, Ninja, and Microsoft C++ Build Tools (x64 compiler,

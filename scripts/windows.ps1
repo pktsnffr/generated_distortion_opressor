@@ -95,6 +95,8 @@ switch ($Action) {
         $target = Resolve-ProjectPath $Destination
         New-Item -ItemType Directory -Force -Path $target | Out-Null
         Copy-Item -LiteralPath $bundle -Destination $target -Recurse -Force
-        Write-Host "Installed: $target"
+        $installedModule = Join-Path $target 'Distortion Oppressor.vst3\Contents\x86_64-win\Distortion Oppressor.vst3'
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($installedModule).ProductVersion
+        Write-Host "Installed version $version`: $installedModule"
     }
 }
