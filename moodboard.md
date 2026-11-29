@@ -40,6 +40,7 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 
 ## Visual identity
 
+- Render knobs with randomly assigned rusty nail, gear, pipe, or glass-shard designs, while keeping parameter values and interaction clear. The Organics knob is exempt: it remains a fleshy organ with its own permanent palette.
 - Use Gothic blackletter typography resembling **Cloister Black**, with a font licensed for redistribution and bundled for consistent Windows rendering.
 - Use a readable companion font for small parameter values.
 - Normal background: a muted, fire-like steel mill viewed through smoke-darkened glass, with subdued furnace glow, shadowy machinery, drifting smoke, and faint sparks. Keep controls and labels legible.
