@@ -2,7 +2,7 @@
 
 ## Automated coverage
 
-`ctest --test-dir build -C Release --output-on-failure` runs two real suites:
+`ctest --test-dir build -C Release --output-on-failure` runs three real suites:
 
 - **DSP:** each of the 14 algorithms transforms audio; bypass recovers input;
   route order affects sound; Organics/Death change output; block partitioning
@@ -14,12 +14,19 @@
   parameters recall from binary XML state; malformed state is ignored; mono
   and stereo run at 44.1/48/96kHz; oversampling latency is reported; 4097-sample
   host blocks work despite a 128-sample preparation limit; route changes and
-  factory reset work.
+  factory reset work. Real MIDI buffers drive Attunement while the same audio
+  remains bit-identical to an instance without MIDI; sustain, idle expiry and
+  All Sound Off are exercised through the wrapper.
+- **MIDI Attunement:** all 32 emotions are reached by modal/contour phrases;
+  transposition, history wrap, channel separation, overlapping notes, sustain,
+  idle expiry and fresh-phrase reset are verified.
 
 `oppressor_plugin_tests --render <absolute-directory>` additionally constructs
 the actual editor, captures normal/Meltdown palettes to PNG, and resizes to the
 minimum editor size. Linux rendering uses Xvfb; Windows uses the runner desktop.
 The render test also compares every pixel of the Organics control between themes.
+It verifies Attunement's top-left 128x128 bounds and captures an atlas whose
+32 portraits are checked pairwise for unique artwork, excluding their labels.
 
 During development in the Linux cloud environment, the Release DSP suite, full
 Linux VST3/standalone build, plugin integration suite, and both editor renders
@@ -63,6 +70,10 @@ Linux cloud environment. Automated tests alone do not certify Live compatibility
    is not part of this plugin. Avoid testing unsafe levels on unprotected speakers.
 8. Run offline export and compare real-time behavior. Check CPU/dropouts with
    multiple instances; test transport stop/start, bypass, removal and reopening.
+9. Follow [Attunement routing](ATTUNEMENT.md), feed modal scales, stepwise lines,
+   repeated notes, leaps and chord clusters, and verify the emote changes. Test
+   sustain/release and the waiting state without MIDI. Reopen the editor while
+   MIDI plays and confirm the current analysis appears; audio must be unaffected.
 
 Record Windows/Live versions, audio device, sample rate, buffer size and results
 when completing this checklist.

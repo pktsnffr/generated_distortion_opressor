@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "DspEngine.h"
+#include "Attunement.h"
 
 // The host wrapper owns automation, oversampling, transport, and atomic routing.
 class OppressorProcessor final : public juce::AudioProcessor
@@ -15,7 +16,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Distortion Oppressor"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 120; }
     int getNumPrograms() override { return 1; }
@@ -35,6 +36,7 @@ public:
     float inputLevel() const { return inputMeter.load(); }
     float outputLevel() const { return outputMeter.load(); }
     bool hasNumericalFault() const { return engine.numericalFault(); }
+    oppressor::AttunementReading attunementReading() const noexcept { return attunement.reading(); }
     juce::AudioProcessorValueTreeState state;
 
 private:
@@ -52,6 +54,7 @@ private:
     juce::dsp::Oversampling<float> oversampling { 2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     juce::AudioBuffer<float> stereo;
     oppressor::DspEngine engine;
+    oppressor::Attunement attunement;
     std::atomic<float> inputMeter { 0 }, outputMeter { 0 };
     int maximumBlock = 512;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OppressorProcessor)

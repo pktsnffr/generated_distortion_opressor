@@ -178,7 +178,7 @@ void DeathWindow::paint(juce::Graphics& g)
 }
 
 // The editor is a resizable control room: global machinery above a scrollable, reorderable rack.
-OppressorEditor::OppressorEditor(OppressorProcessor& p) : AudioProcessorEditor(p), processor(p), death(p)
+OppressorEditor::OppressorEditor(OppressorProcessor& p) : AudioProcessorEditor(p), processor(p), death(p), attunement(p)
 {
     setLookAndFeel(&look);
     const char* captions[] { "Input", "Output", "Wet", "Furnace", "Hammer", "Gears", "Pressure", "Organics", "Death" };
@@ -187,7 +187,7 @@ OppressorEditor::OppressorEditor(OppressorProcessor& p) : AudioProcessorEditor(p
         globals[(size_t) i] = std::make_unique<RelicDial>(processor, globalIds[i], captions[i], i == 7);
         addAndMakeVisible(*globals[(size_t) i]);
     }
-    addAndMakeVisible(death); addAndMakeVisible(meltdown); addAndMakeVisible(lock); addAndMakeVisible(reset);
+    addAndMakeVisible(death); addAndMakeVisible(attunement); addAndMakeVisible(meltdown); addAndMakeVisible(lock); addAndMakeVisible(reset);
     addAndMakeVisible(sync); addAndMakeVisible(division); addAndMakeVisible(viewport);
     meltdown.setClickingTogglesState(true); lock.setClickingTogglesState(true);
     meltdown.setTooltip("DANGER: removes output limiting and feedback-energy caps. Extreme levels and runaway feedback are possible. Lower monitoring volume first.");
@@ -207,7 +207,7 @@ OppressorEditor::OppressorEditor(OppressorProcessor& p) : AudioProcessorEditor(p
         rack.addAndMakeVisible(*cards[(size_t) i]);
     }
     lastMeltdown = read(processor, "meltdown") > 0.5f; look.setMeltdown(lastMeltdown);
-    setResizable(true, true); setResizeLimits(1120, 760, 1800, 1500); setSize(1320, 980);
+    setResizable(true, true); setResizeLimits(1120, 760, 1800, 1500); setSize(1320, 1028);
     startTimerHz(24);
 }
 OppressorEditor::~OppressorEditor() { stopTimer(); setLookAndFeel(nullptr); }
@@ -215,12 +215,13 @@ void OppressorEditor::resized()
 {
     const int skullWidth = 210, margin = 24;
     const int dialWidth = (getWidth() - margin * 2 - skullWidth - 18) / 9;
-    for (int i = 0; i < 9; ++i) globals[(size_t) i]->setBounds(margin + i * dialWidth, 115, dialWidth, 143);
-    death.setBounds(getWidth() - margin - skullWidth, 118, skullWidth, 140);
-    meltdown.setBounds(24, 275, 140, 32); lock.setBounds(176, 275, 167, 32);
-    sync.setBounds(366, 275, 114, 32); division.setBounds(485, 276, 128, 30);
-    reset.setBounds(getWidth() - 150, 275, 126, 32);
-    viewport.setBounds(22, 402, getWidth() - 44, getHeight() - 430);
+    attunement.setBounds(20, 14, 128, 128);
+    for (int i = 0; i < 9; ++i) globals[(size_t) i]->setBounds(margin + i * dialWidth, 163, dialWidth, 143);
+    death.setBounds(getWidth() - margin - skullWidth, 166, skullWidth, 140);
+    meltdown.setBounds(24, 323, 140, 32); lock.setBounds(176, 323, 167, 32);
+    sync.setBounds(366, 323, 114, 32); division.setBounds(485, 324, 128, 30);
+    reset.setBounds(getWidth() - 150, 323, 126, 32);
+    viewport.setBounds(22, 450, getWidth() - 44, getHeight() - 478);
     arrangeLayers();
 }
 void OppressorEditor::arrangeLayers()
@@ -258,25 +259,27 @@ void OppressorEditor::timerCallback()
         viewport.autoScroll(point.x, point.y, 35, 18);
     }
     if (displayedOrder != processor.getOrder()) arrangeLayers();
-    repaint(); rack.repaint(); death.repaint();
+    repaint(); rack.repaint(); death.repaint(); attunement.repaint();
 }
 void OppressorEditor::paint(juce::Graphics& g)
 {
     const auto p = look.palette(); const auto time = juce::Time::getMillisecondCounterHiRes() * 0.001;
     IndustrialLook::drawSteelMill(g, getLocalBounds(), lastMeltdown, time);
-    g.setColour(p.coal.withAlpha(0.68f)); g.fillRect(0, 0, getWidth(), 108);
-    g.setColour(p.fire); g.fillRect(24, 23, 4, 57);
-    g.setFont(look.gothic(57)); g.setColour(p.text);
-    g.drawText("Distortion Oppressor", 43, 12, 700, 65, juce::Justification::centredLeft);
+    g.setColour(p.coal.withAlpha(0.68f)); g.fillRect(0, 0, getWidth(), 156);
+    g.setColour(p.fire); g.fillRect(166, 23, 4, 89);
+    g.setFont(look.gothic(getWidth() < 1240 ? 44.0f : 53.0f)); g.setColour(p.text);
+    g.drawText("Distortion Oppressor", 182, 20, getWidth() - 555, 65, juce::Justification::centredLeft);
     g.setFont(juce::FontOptions(11).withStyle("Bold")); g.setColour(p.muted);
-    g.drawText("XIV ENGINES  /  INDUSTRIAL DECAY  /  ORGANIC CATASTROPHE", 46, 78, 640, 18, juce::Justification::centredLeft);
+    g.drawFittedText("XIV ENGINES / INDUSTRIAL DECAY / ORGANIC CATASTROPHE", 184, 90, getWidth() - 570, 18, juce::Justification::centredLeft, 1);
+    g.setFont(juce::FontOptions(10));
+    g.drawText("ATTUNEMENT / 32 MIDI-DRIVEN STATES / MODE ESTIMATE + MELODIC CONTOUR", 184, 117, getWidth() - 210, 18, juce::Justification::centredLeft);
     g.setColour(lastMeltdown ? p.fire : p.acid); g.setFont(juce::FontOptions(12).withStyle("Bold"));
     g.drawText(lastMeltdown ? "MELTDOWN / NO ENERGY LIMITS" : "CONTAINMENT ACTIVE / 2x OVERSAMPLING", getWidth() - 360, 24, 332, 22, juce::Justification::centredRight);
     g.setColour(p.text); g.setFont(juce::FontOptions(12));
     g.drawText("IN " + decibels(processor.inputLevel()) + "    OUT " + decibels(processor.outputLevel()), getWidth() - 320, 51, 292, 20, juce::Justification::centredRight);
     g.setColour(lastMeltdown ? p.fire : p.muted); g.setFont(juce::FontOptions(11));
     g.drawText(lastMeltdown ? "WARNING: RUNAWAY FEEDBACK / EXTREME OUTPUT — LOWER MONITORS" : "The mill is hungry. Feed it sound.  |  Death crushes the clock and poisons the echoes.",
-        25, 315, getWidth() - 50, 18, juce::Justification::centredLeft);
+        25, 363, getWidth() - 50, 18, juce::Justification::centredLeft);
     // Fourteen route cells and animated moving dots reveal processing order and signal energy.
     const float cell = float(getWidth() - 48) / 14;
     g.setFont(juce::FontOptions(9).withStyle("Bold"));
@@ -285,15 +288,15 @@ void OppressorEditor::paint(juce::Graphics& g)
         const int id = displayedOrder[(size_t) slot]; const float x = 24 + cell * float(slot);
         const auto activity = std::clamp(processor.activity(id), 0.0f, 1.0f);
         const bool enabled = processor.state.getRawParameterValue(OppressorProcessor::enableParam(id))->load() > 0.5f;
-        g.setColour(p.panel); g.fillRoundedRectangle(x, 346, cell - 9, 38, 2);
+        g.setColour(p.panel); g.fillRoundedRectangle(x, 394, cell - 9, 38, 2);
         g.setColour(enabled ? p.acid.withAlpha(0.3f + activity * 0.7f) : p.muted.withAlpha(0.3f));
-        g.drawRoundedRectangle(x, 346, cell - 9, 38, 2, 1);
-        g.drawText(juce::String(slot + 1).paddedLeft('0', 2) + (enabled ? " >" : " /"), int(x), 349, int(cell) - 9, 13, juce::Justification::centred);
+        g.drawRoundedRectangle(x, 394, cell - 9, 38, 2, 1);
+        g.drawText(juce::String(slot + 1).paddedLeft('0', 2) + (enabled ? " >" : " /"), int(x), 397, int(cell) - 9, 13, juce::Justification::centred);
         g.setColour(enabled ? p.text : p.muted);
-        g.drawFittedText(oppressor::layers[(size_t) id].name, int(x) + 2, 365, int(cell) - 13, 14, juce::Justification::centred, 1, 0.65f);
+        g.drawFittedText(oppressor::layers[(size_t) id].name, int(x) + 2, 413, int(cell) - 13, 14, juce::Justification::centred, 1, 0.65f);
         g.setColour(p.fire);
         const auto motion = float(std::fmod(time * 0.9, 1.0));
-        if (activity > 0.001f && enabled) g.fillEllipse(x + motion * (cell - 13), 387, 4, 4);
+        if (activity > 0.001f && enabled) g.fillEllipse(x + motion * (cell - 13), 435, 4, 4);
     }
     g.setColour(p.coal); g.fillRect(0, getHeight() - 24, getWidth(), 24);
     g.setFont(juce::FontOptions(10)); g.setColour(p.muted);

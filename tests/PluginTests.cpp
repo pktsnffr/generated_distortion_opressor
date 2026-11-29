@@ -14,6 +14,13 @@ void set(OppressorProcessor& p, const juce::String& id, float value)
     auto* parameter = p.state.getParameter(id);
     check(parameter != nullptr, "Missing parameter"); parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
 }
+void savePng(const juce::File& file, const juce::Image& image)
+{
+    // JUCE streams append to existing files by default; truncate so captures always belong to this run.
+    auto stream = file.createOutputStream();
+    check(stream != nullptr && stream->setPosition(0) && stream->truncate().wasOk(), "PNG stream could not be reset");
+    check(juce::PNGImageFormat().writeImageToStream(image, *stream), "PNG write failed");
+}
 void hostTests()
 {
     OppressorProcessor p;
@@ -57,13 +64,60 @@ void hostTests()
     check(restored.state.getRawParameterValue("meltdown")->load() == 0, "Factory reset left Meltdown on");
 }
 
+// MIDI changes analysis only: the same audio must remain bit-identical with and without incoming notes.
+void midiTests()
+{
+    OppressorProcessor withMidi, withoutMidi;
+    check(withMidi.acceptsMidi() && !withMidi.producesMidi(), "Effect MIDI capabilities incorrect");
+    withMidi.prepareToPlay(48000, 128); withoutMidi.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> audio(2, 4800), reference(2, 4800); juce::MidiBuffer midi, empty;
+    constexpr int notes[] { 60,62,64,65,67,69,71,72,71,69,67,65,64,62,60 };
+    for (int note : notes)
+    {
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
+            audio.setSample(c, i, 0.2f * std::sin(float(i * 2 * oppressor::pi * 213 / 48000)));
+        reference.makeCopyOf(audio);
+        midi.addEvent(juce::MidiMessage::noteOn(1, note, (juce::uint8) 100), 100);
+        midi.addEvent(juce::MidiMessage::noteOff(1, note), 4700);
+        withMidi.processBlock(audio, midi); withoutMidi.processBlock(reference, empty);
+        check(midi.isEmpty(), "Analysis-only MIDI leaked to plugin output");
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < 4800; ++i)
+            check(audio.getSample(c, i) == reference.getSample(c, i), "Attunement modified the audio");
+    }
+    const auto r = withMidi.attunementReading();
+    check(r.active && r.mode() == 0 && r.contour() == 1 && r.tonic == 0, "Processor did not publish flowing C Ionian");
+    audio.setSize(2, 144000); audio.clear(); withMidi.processBlock(audio, midi);
+    check(!withMidi.attunementReading().active, "Processor did not expire released MIDI");
+    // Large SysEx must be ignored safely; pedal-held notes must survive long blocks and then release.
+    std::array<juce::uint8, 2048> sysex {};
+    midi.addEvent(juce::MidiMessage::createSysExMessage(sysex.data(), (int) sysex.size()), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(2, 64, (juce::uint8) 100), 1);
+    midi.addEvent(juce::MidiMessage::controllerEvent(2, 64, 127), 2);
+    midi.addEvent(juce::MidiMessage::noteOff(2, 64), 3);
+    audio.clear(); withMidi.processBlock(audio, midi);
+    check(withMidi.attunementReading().active, "Processor ignored sustain pedal");
+    midi.addEvent(juce::MidiMessage::controllerEvent(2, 120, 0), 0);
+    audio.clear(); withMidi.processBlock(audio, midi);
+    check(!withMidi.attunementReading().active, "Processor ignored All Sound Off");
+}
+
 // Optional software-rendered editor captures also exercise component creation, resizing and destruction.
 void renderUi(const juce::File& directory)
 {
     directory.createDirectory();
     OppressorProcessor p;
+    p.prepareToPlay(48000, 128);
+    // Feed a real melodic MIDI fixture so editor captures exercise the active Attunement display.
+    juce::AudioBuffer<float> silence(2, 4800); juce::MidiBuffer notes;
+    for (int note : { 60,62,64,65,67,69,71,72,71,69,67,65,64,62,60 })
+    {
+        silence.clear(); notes.addEvent(juce::MidiMessage::noteOn(1, note, (juce::uint8) 100), 0);
+        notes.addEvent(juce::MidiMessage::noteOff(1, note), 4700); p.processBlock(silence, notes);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
     editor->setSize(1320, 980);
+    auto* attunement = editor->findChildWithID("attunement");
+    check(attunement != nullptr && attunement->getBounds() == juce::Rectangle<int>(20, 14, 128, 128), "Attunement is not a top-left 128x128 canvas");
     juce::Image fleshBefore;
     for (bool meltdown : { false, true })
     {
@@ -84,11 +138,29 @@ void renderUi(const juce::File& directory)
                     check(identical, "Meltdown altered Organics' fixed palette");
                 }
             }
-        auto out = directory.getChildFile(meltdown ? "meltdown.png" : "normal.png").createOutputStream();
-        check(out != nullptr && juce::PNGImageFormat().writeImageToStream(image, *out), "Editor PNG write failed");
+        savePng(directory.getChildFile(meltdown ? "meltdown.png" : "normal.png"), image);
     }
     editor->setSize(1120, 760);
+    check(attunement->getBounds() == juce::Rectangle<int>(20, 14, 128, 128), "Attunement resized or moved at minimum editor size");
     check(editor->createComponentSnapshot(editor->getLocalBounds()).isValid(), "Minimum editor size failed");
+    // Render the 32 actual emotes and verify distinct portrait pixels, independently of text labels.
+    juce::Image atlas(juce::Image::RGB, 8 * 128, 4 * 128, true);
+    std::array<juce::Image, 32> portraits;
+    for (int state = 0; state < 32; ++state)
+    {
+        juce::Image emote(juce::Image::RGB, 128, 128, true); juce::Graphics glyph(emote);
+        AttunementWindow::drawEmote(glyph, { state, 0, 95, 75, true }, MillPalette::get(false));
+        portraits[(size_t) state] = emote.getClippedImage({ 5, 23, 118, 73 });
+        for (int earlier = 0; earlier < state; ++earlier)
+        {
+            bool distinct = false;
+            for (int y = 0; y < 73 && !distinct; ++y) for (int x = 0; x < 118 && !distinct; ++x)
+                distinct = portraits[(size_t) earlier].getPixelAt(x, y) != portraits[(size_t) state].getPixelAt(x, y);
+            check(distinct, "Two emotional states use the same portrait");
+        }
+        juce::Graphics sheet(atlas); sheet.drawImageAt(emote, (state / 4) * 128, (state % 4) * 128);
+    }
+    savePng(directory.getChildFile("attunement-32.png"), atlas);
 }
 }
 int main(int argc, char** argv)
@@ -96,9 +168,9 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
-        hostTests();
+        hostTests(); midiTests();
         if (argc == 3 && juce::String(argv[1]) == "--render") renderUi(juce::File(juce::String(argv[2])));
-        std::cout << "PASS: " << checks << " plugin assertions: automation, state, routes, layouts, oversampling and audio.\n";
+        std::cout << "PASS: " << checks << " plugin assertions: automation, state, routes, layouts, MIDI attunement and unchanged audio.\n";
         return 0;
     }
     catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

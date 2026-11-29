@@ -22,6 +22,8 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 
 ## Main controls
 
+- Include a top-left **Attunement** window with a **128x128-pixel emote** that changes among exactly **32 discrete emotional states**, selected from the incoming MIDI's inferred tonal mode and melodic character. Show the estimated mode and wait when no notes arrive; do not cycle randomly or change the audio processing.
+
 - Delay time, tempo sync, feedback, and dry/wet mix.
 - **Furnace:** dense saturation and asymmetric folding that thickens with drive.
 - **Hammer:** sharp, transient-driven folding for percussive impacts.

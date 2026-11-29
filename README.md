@@ -105,6 +105,24 @@ references; [moodboard](moodboard.md) is the creative brief.
 - **Recall:** sessions save all parameters and the layer permutation.
   RESET MILL restores factory settings, locked routing and Meltdown off.
 
+## Attunement — the mill listens to MIDI
+
+The top-left **128×128-pixel Attunement** window reacts to incoming MIDI with
+**32 distinct emotional emotes**: eight estimated tonal families × four melodic
+behaviours (held, flowing, angular, fractured). Its iron-mask expression and
+emotion label change with the music; the display shows the estimated mode and
+a heuristic confidence score. With no notes it reads **Awaiting MIDI**.
+
+To feed it in Live, keep Distortion Oppressor on an audio track, create a MIDI
+track, and set that MIDI track's **MIDI To** destination to the audio track and
+then **Distortion Oppressor** in the device destination selector. Play a MIDI
+clip or monitor an armed MIDI input. Enable Live's In/Out routing view if needed.
+Receiving audio alone does not provide MIDI note information. The effect accepts
+notes for analysis but generates no sound from MIDI and sends no MIDI output;
+the distortion pipeline and its 97 parameters remain unchanged.
+
+See [the 32-state map and analysis details](docs/ATTUNEMENT.md).
+
 ## Meltdown
 
 **Meltdown defaults OFF. It removes protective output clipping and feedback-energy

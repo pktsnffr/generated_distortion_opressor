@@ -14,7 +14,7 @@ if(OPPRESSOR_BUILD_PLUGIN AND MINGW)
 endif()
 
 # The core has no host or GUI dependency, allowing deterministic offline validation.
-add_library(oppressor_dsp STATIC Source/DspEngine.cpp)
+add_library(oppressor_dsp STATIC Source/DspEngine.cpp Source/Attunement.cpp)
 target_include_directories(oppressor_dsp PUBLIC Source)
 if(MSVC)
   target_compile_options(oppressor_dsp PRIVATE /W4 /permissive-)
@@ -26,6 +26,9 @@ if(OPPRESSOR_BUILD_TESTS)
   add_executable(oppressor_dsp_tests tests/DspTests.cpp)
   target_link_libraries(oppressor_dsp_tests PRIVATE oppressor_dsp)
   add_test(NAME dsp COMMAND oppressor_dsp_tests)
+  add_executable(oppressor_attunement_tests tests/AttunementTests.cpp)
+  target_link_libraries(oppressor_attunement_tests PRIVATE oppressor_dsp)
+  add_test(NAME midi_attunement COMMAND oppressor_attunement_tests)
 endif()
 
 if(OPPRESSOR_BUILD_PLUGIN)
@@ -51,11 +54,11 @@ if(OPPRESSOR_BUILD_PLUGIN)
     PRODUCT_NAME "Distortion Oppressor"
     DESCRIPTION "Fourteen engines. One industrial-organic catastrophe."
     FORMATS VST3 Standalone VST3_CATEGORIES Fx Distortion Delay
-    IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
+    IS_SYNTH FALSE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_AUTO_MANIFEST TRUE)
   target_sources(DistortionOppressor PRIVATE
-    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/IndustrialLook.cpp)
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/IndustrialLook.cpp Source/AttunementView.cpp)
   target_compile_definitions(DistortionOppressor PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_MODAL_LOOPS_PERMITTED=1)

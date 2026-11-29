@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "IndustrialLook.h"
+#include "AttunementView.h"
 #include <memory>
 
 // Each reusable dial binds directly to a host parameter and owns its random relic appearance.
@@ -86,6 +87,7 @@ private:
     juce::ToggleButton sync { "HOST SYNC" };
     juce::ComboBox division;
     DeathWindow death;
+    AttunementWindow attunement;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> meltdownAttachment, lockAttachment, syncAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> divisionAttachment;
     std::array<int, oppressor::layerCount> displayedOrder {};

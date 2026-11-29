@@ -124,15 +124,39 @@ void OppressorProcessor::prepareToPlay(double sr, int maxBlock)
     oversampling.initProcessing((size_t) maximumBlock);
     activeRoute = routing.load();
     engine.setSettings(snapshot()); engine.prepare(sr * 2);
+    attunement.prepare(sr);
     routeGain.reset(sr, 0.004); routeGain.setCurrentAndTargetValue(1);
     setLatencySamples(juce::roundToInt(oversampling.getLatencyInSamples()));
 }
-void OppressorProcessor::releaseResources() { oversampling.reset(); engine.reset(); }
+void OppressorProcessor::releaseResources() { oversampling.reset(); engine.reset(); attunement.reset(); }
 
 // Oversized host blocks are chunked into preallocated storage; mono inputs are processed safely as dual mono.
-void OppressorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void OppressorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    // MIDI drives only the emote analyser, using host sample positions; no notes are generated or passed out.
+    int midiPosition = 0;
+    for (const auto metadata : midi)
+    {
+        const int offset = std::clamp(metadata.samplePosition, midiPosition, buffer.getNumSamples());
+        attunement.advance(offset - midiPosition); midiPosition = offset;
+        // Read short messages in-place; constructing an owning MidiMessage could allocate for SysEx.
+        if (metadata.numBytes < 1) continue;
+        const auto* data = metadata.data;
+        const int status = data[0], channel = (status & 15) + 1;
+        if (status == 0xff) { attunement.reset(); continue; }
+        if (metadata.numBytes < 3) continue;
+        if ((status & 0xf0) == 0x90) attunement.noteOn(channel, data[1], data[2]);
+        else if ((status & 0xf0) == 0x80) attunement.noteOff(channel, data[1]);
+        else if ((status & 0xf0) == 0xb0)
+        {
+            const int controller = data[1];
+            if (controller == 64) attunement.sustain(channel, data[2] >= 64);
+            else if (controller == 120 || controller == 123) attunement.allNotesOff(channel, controller == 120);
+            else if (controller == 121) attunement.sustain(channel, false);
+        }
+    }
+    attunement.advance(buffer.getNumSamples() - midiPosition); midi.clear();
     const int channels = std::min(2, buffer.getNumChannels());
     if (channels == 0) return;
     float inPeak = 0, outPeak = 0;

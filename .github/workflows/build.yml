@@ -30,6 +30,7 @@ jobs:
         run: |
           Copy-Item README.md,LICENSE,THIRD_PARTY_NOTICES.md dist
           Copy-Item assets/OFL-UnifrakturCook.txt dist
+          Copy-Item docs dist -Recurse
       - uses: actions/upload-artifact@v4
         with:
           name: Distortion-Oppressor-Windows-x64
