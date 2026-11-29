@@ -3,13 +3,16 @@
 AttunementWindow::AttunementWindow(OppressorProcessor& p) : processor(p)
 {
     setName("Attunement"); setComponentID("attunement");
+    displayed = processor.attunementReading();
+    startTimerHz(oppressor::Attunement::updateRateHz);
     setTooltip("ATTUNEMENT: 32 MIDI-reactive emotions. Estimated tonal mode + held / flowing / angular / fractured contour. Route MIDI to this audio effect in Live. No MIDI = waiting; audio is unchanged.");
 }
 void AttunementWindow::paint(juce::Graphics& g)
 {
     const auto& look = static_cast<IndustrialLook&>(getLookAndFeel());
-    drawEmote(g, processor.attunementReading(), look.palette());
+    drawEmote(g, displayed, look.palette());
 }
+void AttunementWindow::timerCallback() { displayed = processor.attunementReading(); repaint(); }
 
 // Pixel-built eyes, mouths and modal ornaments give all 32 states a distinct silhouette, not just a label.
 void AttunementWindow::drawEmote(juce::Graphics& g, const oppressor::AttunementReading& input, const MillPalette& p)
@@ -85,5 +88,5 @@ void AttunementWindow::drawEmote(juce::Graphics& g, const oppressor::AttunementR
     g.setFont(juce::FontOptions(8.5f)); g.setColour(p.muted);
     const auto estimate = (family == 7 ? juce::String() : juce::String(roots[r.tonic]) + " ")
         + oppressor::attunementModes[(size_t) family] + " ~" + juce::String(r.confidence) + "%";
-    g.drawFittedText(r.active ? estimate : "ROUTE NOTES TO ATTUNE", 3, 113, 122, 11, juce::Justification::centred, 1);
+    if (r.active) g.drawFittedText(estimate, 3, 113, 122, 11, juce::Justification::centred, 1);
 }

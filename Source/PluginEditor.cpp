@@ -1,11 +1,12 @@
 #include "PluginEditor.h"
+#include "DisplayFormat.h"
 
 namespace
 {
 IndustrialLook& style(juce::Component& c) { return static_cast<IndustrialLook&>(c.getLookAndFeel()); }
 float read(OppressorProcessor& p, const char* id) { return p.state.getRawParameterValue(id)->load(); }
 juce::String decibels(float v)
-{ return v > 0.00001f && std::isfinite(v) ? juce::String(20 * std::log10(v), 1) + " dB" : "-inf dB"; }
+{ return v > 0.00001f && std::isfinite(v) ? formatNumber(20 * std::log10(v)) + " dB" : "-inf dB"; }
 }
 
 RelicDial::RelicDial(OppressorProcessor& p, const juce::String& id, const juce::String& name, bool organ)
@@ -13,6 +14,7 @@ RelicDial::RelicDial(OppressorProcessor& p, const juce::String& id, const juce::
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 78, 18);
+    slider.setNumDecimalPlacesToDisplay(3);
     slider.setRotaryParameters(float(oppressor::pi * 1.25), float(oppressor::pi * 2.75), true);
     slider.setScrollWheelEnabled(false);
     slider.getProperties().set("relic", juce::Random::getSystemRandom().nextInt(4));
@@ -36,8 +38,7 @@ RelicDial::RelicDial(OppressorProcessor& p, const juce::String& id, const juce::
     {
         slider.textFromValueFunction = [parameter](double v)
         {
-            const auto value = (float) v;
-            return juce::String(value, std::abs(value) < 10 ? 2 : (std::abs(value) < 100 ? 1 : 0)) + " " + parameter->getLabel();
+            return (formatNumber(v) + " " + parameter->getLabel()).trimEnd();
         };
         slider.valueFromTextFunction = [](const juce::String& t) { return t.getDoubleValue(); };
         slider.updateText();
@@ -91,7 +92,7 @@ LayerCard::LayerCard(OppressorProcessor& p, int layer, std::function<void()> ref
     enableAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.state, OppressorProcessor::enableParam(id), enabled);
     enabled.setTooltip("Bypass this layer without moving it or erasing its controls.");
     expand.setTooltip("Fold or expand this control panel; audio processing is unaffected.");
-    expand.onClick = [this] { expanded = !expanded; expand.setButtonText(expanded ? "FOLD" : "OPEN"); relayout(); };
+    expand.onClick = [this] { expanded = !expanded; expand.setButtonText(expanded ? "-" : "+"); relayout(); };
     for (int i = 0; i < 5; ++i)
     {
         dials[(size_t) i] = std::make_unique<RelicDial>(processor, OppressorProcessor::layerParam(id, i), oppressor::layers[(size_t) id].controls[(size_t) i].name);
@@ -107,8 +108,6 @@ void LayerCard::paint(juce::Graphics& g)
     g.drawText(juce::String(slot + 1).paddedLeft('0', 2), 45, 10, 26, 20, juce::Justification::centred);
     g.setColour(p.text); g.setFont(style(*this).gothic(27));
     g.drawText(oppressor::layers[(size_t) id].name, 78, 5, getWidth() - 268, 34, juce::Justification::centredLeft);
-    g.setColour(p.muted); g.setFont(juce::FontOptions(11));
-    g.drawFittedText(oppressor::layers[(size_t) id].description, 45, 41, getWidth() - 60, 23, juce::Justification::centredLeft, 1);
     const auto level = std::clamp(processor.activity(id), 0.0f, 1.0f);
     g.setColour(p.coal); g.fillRect(45.0f, 36.0f, float(getWidth() - 60), 2.0f);
     g.setColour(p.acid.withAlpha(0.8f)); g.fillRect(45.0f, 36.0f, float(getWidth() - 60) * std::sqrt(level), 2.0f);
@@ -121,7 +120,7 @@ void LayerCard::resized()
     for (int i = 0; i < 5; ++i)
     {
         dials[(size_t) i]->setVisible(expanded);
-        dials[(size_t) i]->setBounds(25 + width * i, 67, width, 119);
+        dials[(size_t) i]->setBounds(25 + width * i, 46, width, 119);
     }
 }
 bool LayerCard::isInterestedInDragSource(const SourceDetails& d)
@@ -173,8 +172,6 @@ void DeathWindow::paint(juce::Graphics& g)
         goo.lineTo(float(x), surface + 3 * std::sin(float(x) * 0.08f + float(t * 2.4)));
     goo.lineTo(r.getRight(), r.getBottom()); goo.closeSubPath(); g.fillPath(goo);
     g.restoreState(); g.setColour(p.muted); g.drawRoundedRectangle(r, 4, 1);
-    g.setColour(p.acid); g.setFont(juce::FontOptions(9).withStyle("Bold"));
-    g.drawText(death > 0.7f ? "DEATH / STRUCTURAL COLLAPSE" : "DEATH / BIOHAZARD MONITOR", 7, 5, getWidth() - 14, 14, juce::Justification::centred);
 }
 
 // The editor is a resizable control room: global machinery above a scrollable, reorderable rack.
@@ -236,7 +233,7 @@ void OppressorEditor::arrangeLayers()
         {
             const auto slot = row * 2 + column; const auto id = displayedOrder[(size_t) slot];
             auto& card = *cards[(size_t) id]; card.slot = slot;
-            const auto h = card.expanded ? 197 : 71;
+            const auto h = card.expanded ? 175 : 54;
             card.setBounds(column * (cardWidth + 14), y, cardWidth, h); card.resized(); height = std::max(height, h);
         }
         y += height + 13;
@@ -252,14 +249,14 @@ void OppressorEditor::timerCallback()
     {
         lastMeltdown = active; look.setMeltdown(active); sendLookAndFeelChange();
     }
-    lock.setButtonText(read(processor, "lock") > 0.5f ? "LAYERS LOCKED" : "LAYERS UNLOCKED");
+    lock.setButtonText(read(processor, "lock") > 0.5f ? "Locked" : "Unlocked");
     if (isDragAndDropActive())
     {
         const auto point = viewport.getLocalPoint(nullptr, juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().toInt());
         viewport.autoScroll(point.x, point.y, 35, 18);
     }
     if (displayedOrder != processor.getOrder()) arrangeLayers();
-    repaint(); rack.repaint(); death.repaint(); attunement.repaint();
+    repaint(); rack.repaint(); death.repaint();
 }
 void OppressorEditor::paint(juce::Graphics& g)
 {
@@ -268,18 +265,13 @@ void OppressorEditor::paint(juce::Graphics& g)
     g.setColour(p.coal.withAlpha(0.68f)); g.fillRect(0, 0, getWidth(), 156);
     g.setColour(p.fire); g.fillRect(166, 23, 4, 89);
     g.setFont(look.gothic(getWidth() < 1240 ? 44.0f : 53.0f)); g.setColour(p.text);
-    g.drawText("Distortion Oppressor", 182, 20, getWidth() - 555, 65, juce::Justification::centredLeft);
-    g.setFont(juce::FontOptions(11).withStyle("Bold")); g.setColour(p.muted);
-    g.drawFittedText("XIV ENGINES / INDUSTRIAL DECAY / ORGANIC CATASTROPHE", 184, 90, getWidth() - 570, 18, juce::Justification::centredLeft, 1);
-    g.setFont(juce::FontOptions(10));
-    g.drawText("ATTUNEMENT / 32 MIDI-DRIVEN STATES / MODE ESTIMATE + MELODIC CONTOUR", 184, 117, getWidth() - 210, 18, juce::Justification::centredLeft);
+    g.drawText("Distortion Oppressor", 182, 41, getWidth() - 555, 65, juce::Justification::centredLeft);
     g.setColour(lastMeltdown ? p.fire : p.acid); g.setFont(juce::FontOptions(12).withStyle("Bold"));
-    g.drawText(lastMeltdown ? "MELTDOWN / NO ENERGY LIMITS" : "CONTAINMENT ACTIVE / 2x OVERSAMPLING", getWidth() - 360, 24, 332, 22, juce::Justification::centredRight);
+    g.drawText(lastMeltdown ? "Meltdown" : "Protected", getWidth() - 360, 43, 332, 22, juce::Justification::centredRight);
     g.setColour(p.text); g.setFont(juce::FontOptions(12));
-    g.drawText("IN " + decibels(processor.inputLevel()) + "    OUT " + decibels(processor.outputLevel()), getWidth() - 320, 51, 292, 20, juce::Justification::centredRight);
+    g.drawText("In " + decibels(processor.inputLevel()) + "    Out " + decibels(processor.outputLevel()), getWidth() - 320, 71, 292, 20, juce::Justification::centredRight);
     g.setColour(lastMeltdown ? p.fire : p.muted); g.setFont(juce::FontOptions(11));
-    g.drawText(lastMeltdown ? "WARNING: RUNAWAY FEEDBACK / EXTREME OUTPUT — LOWER MONITORS" : "The mill is hungry. Feed it sound.  |  Death crushes the clock and poisons the echoes.",
-        25, 363, getWidth() - 50, 18, juce::Justification::centredLeft);
+    if (lastMeltdown) g.drawText("Extreme output: lower monitoring volume", 25, 363, getWidth() - 50, 18, juce::Justification::centredLeft);
     // Fourteen route cells and animated moving dots reveal processing order and signal energy.
     const float cell = float(getWidth() - 48) / 14;
     g.setFont(juce::FontOptions(9).withStyle("Bold"));
@@ -291,7 +283,7 @@ void OppressorEditor::paint(juce::Graphics& g)
         g.setColour(p.panel); g.fillRoundedRectangle(x, 394, cell - 9, 38, 2);
         g.setColour(enabled ? p.acid.withAlpha(0.3f + activity * 0.7f) : p.muted.withAlpha(0.3f));
         g.drawRoundedRectangle(x, 394, cell - 9, 38, 2, 1);
-        g.drawText(juce::String(slot + 1).paddedLeft('0', 2) + (enabled ? " >" : " /"), int(x), 397, int(cell) - 9, 13, juce::Justification::centred);
+        g.drawText(juce::String(slot + 1).paddedLeft('0', 2), int(x), 397, int(cell) - 9, 13, juce::Justification::centred);
         g.setColour(enabled ? p.text : p.muted);
         g.drawFittedText(oppressor::layers[(size_t) id].name, int(x) + 2, 413, int(cell) - 13, 14, juce::Justification::centred, 1, 0.65f);
         g.setColour(p.fire);
@@ -299,8 +291,9 @@ void OppressorEditor::paint(juce::Graphics& g)
         if (activity > 0.001f && enabled) g.fillEllipse(x + motion * (cell - 13), 435, 4, 4);
     }
     g.setColour(p.coal); g.fillRect(0, getHeight() - 24, getWidth(), 24);
-    g.setFont(juce::FontOptions(10)); g.setColour(p.muted);
-    g.drawText("GRIP TO REORDER  /  SHIFT + DRAG: FINE  /  DOUBLE-CLICK: DEFAULT  /  CLICK VALUE: TYPE", 24, getHeight() - 23, getWidth() - 200, 21, juce::Justification::centredLeft);
-    g.setColour(processor.hasNumericalFault() ? p.fire : p.acid);
-    g.drawText(processor.hasNumericalFault() ? "NON-FINITE REPAIRED" : "DO / 0.1.0", getWidth() - 180, getHeight() - 23, 156, 21, juce::Justification::centredRight);
+    if (processor.hasNumericalFault())
+    {
+        g.setFont(juce::FontOptions(10)); g.setColour(p.fire);
+        g.drawText("Numeric reset", getWidth() - 180, getHeight() - 23, 156, 21, juce::Justification::centredRight);
+    }
 }

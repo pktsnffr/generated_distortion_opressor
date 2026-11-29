@@ -48,7 +48,8 @@ verify event reception, not Live's particular routing UI.
 - Onsets within 35ms form a chord group. The top-note path between groups,
   repetition, step/leap balance and chord density determine the melodic category.
   A chromatic scalar line can be flowing; a diatonic chord cluster can be fractured.
-- Analysis updates at most eight times per second. Two agreeing estimates
+- Analysis runs at fixed 125ms sample-clock boundaries (8 Hz), including inside
+  large blocks. The emote display has its own 125ms refresh timer. Two agreeing estimates
   stabilize state changes; the first active estimate can appear immediately.
 - The display waits two seconds after the last release/pedal event when nothing
   is held. Sustained notes remain active. A new phrase after the idle interval

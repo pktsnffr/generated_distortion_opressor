@@ -20,6 +20,8 @@
 - **MIDI Attunement:** all 32 emotions are reached by modal/contour phrases;
   transposition, history wrap, channel separation, overlapping notes, sustain,
   idle expiry and fresh-phrase reset are verified.
+  Cadence tests require exactly eight ticks per second across 44.1/48/96/192kHz
+  with one-sample, irregular and multi-second blocks, including zero-block checks.
 
 `oppressor_plugin_tests --render <absolute-directory>` additionally constructs
 the actual editor, captures normal/Meltdown palettes to PNG, and resizes to the
@@ -27,6 +29,8 @@ minimum editor size. Linux rendering uses Xvfb; Windows uses the runner desktop.
 The render test also compares every pixel of the Organics control between themes.
 It verifies Attunement's top-left 128x128 bounds and captures an atlas whose
 32 portraits are checked pairwise for unique artwork, excluding their labels.
+The display timer is checked at 125ms. All 79 dials and host parameter text are
+checked for a maximum of three decimal places without quantising parameter values.
 
 During development in the Linux cloud environment, the Release DSP suite, full
 Linux VST3/standalone build, plugin integration suite, and both editor renders
@@ -47,7 +51,7 @@ Windows CI repeats pluginval on the actual Windows VST3.
 These checks require the actual host and have **not** been performed in the
 Linux cloud environment. Automated tests alone do not certify Live compatibility.
 
-1. Build x64 Release with Visual Studio 2022, install the full VST3 bundle and
+1. Run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows.ps1 -Action Build`, install the full VST3 bundle and
    rescan in a current Windows version of Ableton Live. Verify the plugin is
    discovered under audio effects and opens without errors.
 2. At low monitor level, feed a drum loop, a sustained synth and a vocal. Sweep
@@ -61,8 +65,8 @@ Linux cloud environment. Automated tests alone do not certify Live compatibility
    the flow display follows, and locking prevents moves without blocking knobs.
 5. Automate parameters, save a Live set with a reordered route, close/reopen it,
    and verify values/order. Duplicate instances; verify their state is separate.
-6. Confirm normal/Meltdown palette transitions, fixed Organics colours, random
-   relic knobs, expanding panels, minimum window size, and the skull's animated
+6. Confirm normal/Meltdown palette transitions, fixed Organics colours, round
+   knobs with centred relic graphics, expanding panels, minimum window size, and the skull's animated
    scream, drips and rising green sludge under Death.
 7. Use external attenuation and a separate limiter for monitoring. Test that
    Meltdown permits finite peaks beyond full scale and unbounded feedback gain;

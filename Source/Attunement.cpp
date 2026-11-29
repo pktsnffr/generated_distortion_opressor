@@ -7,21 +7,31 @@ namespace oppressor
 bool Attunement::valid(int channel, int note) noexcept { return channel >= 1 && channel <= 16 && note >= 0 && note < 128; }
 void Attunement::prepare(double rate) noexcept
 {
-    sr = std::isfinite(rate) && rate >= 8000 ? rate : 48000;
+    sr = std::isfinite(rate) ? std::clamp(rate, 8000.0, 768000.0) : 48000;
     reset();
 }
 void Attunement::reset() noexcept
 {
     keys = {}; pedals = {}; history = {};
     cursor = sounding = confirmations = 0; pending = -1;
-    now = nextAnalysis = 0; lastEvent = -100; display.store(0, std::memory_order_relaxed);
+    now = 0; lastEvent = -100; sampleClock = 0; nextTick = 1;
+    updates.store(0, std::memory_order_relaxed); display.store(0, std::memory_order_relaxed);
 }
 
 // MIDI sample offsets advance the analysis clock even when no notes arrive and the editor is closed.
 void Attunement::advance(int samples) noexcept
 {
-    if (samples > 0) now += double(samples) / sr;
-    if (now >= nextAnalysis) { analyse(); nextAnalysis = now + 0.125; }
+    if (samples <= 0) return;
+    const auto end = sampleClock + (uint64_t) samples;
+    // Anchor to absolute sample time: unusual block sizes cannot drift the 125ms cadence or skip ticks.
+    for (;;)
+    {
+        const auto boundary = (uint64_t) std::ceil(double(nextTick) * sr / updateRateHz);
+        if (boundary > end) break;
+        now = double(boundary) / sr; analyse(); ++nextTick;
+        updates.fetch_add(1, std::memory_order_relaxed);
+    }
+    sampleClock = end; now = double(sampleClock) / sr;
 }
 void Attunement::noteOn(int channel, int note, int velocity) noexcept
 {

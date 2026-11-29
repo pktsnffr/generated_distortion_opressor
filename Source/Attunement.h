@@ -32,6 +32,7 @@ struct AttunementReading
 class Attunement
 {
 public:
+    static constexpr int updateRateHz = 8;
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     void advance(int samples) noexcept;
@@ -40,6 +41,7 @@ public:
     void sustain(int channel, bool down) noexcept;
     void allNotesOff(int channel, bool immediate = false) noexcept;
     AttunementReading reading() const noexcept;
+    uint64_t analysisCount() const noexcept { return updates.load(std::memory_order_relaxed); }
 private:
     struct Key { uint8_t presses = 0, velocity = 0; };
     struct Onset { double time = -100; int note = 0; float weight = 0; };
@@ -50,7 +52,9 @@ private:
     std::array<bool, 16> pedals {};
     std::array<Onset, 64> history {};
     int cursor = 0, sounding = 0, pending = -1, confirmations = 0;
-    double sr = 48000, now = 0, nextAnalysis = 0, lastEvent = -100;
+    double sr = 48000, now = 0, lastEvent = -100;
+    uint64_t sampleClock = 0, nextTick = 1;
+    std::atomic<uint64_t> updates { 0 };
     std::atomic<uint32_t> display { 0 };
 };
 }

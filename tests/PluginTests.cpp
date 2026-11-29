@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "DisplayFormat.h"
 #include <juce_graphics/juce_graphics.h>
 #include <iostream>
 #include <stdexcept>
@@ -20,6 +21,28 @@ void savePng(const juce::File& file, const juce::Image& image)
     auto stream = file.createOutputStream();
     check(stream != nullptr && stream->setPosition(0) && stream->truncate().wasOk(), "PNG stream could not be reset");
     check(juce::PNGImageFormat().writeImageToStream(image, *stream), "PNG write failed");
+}
+void checkPrecision(const juce::String& text)
+{
+    const int point = text.indexOfChar('.');
+    if (point < 0) return;
+    int digits = 0;
+    for (int i = point + 1; i < text.length() && juce::CharacterFunctions::isDigit(text[i]); ++i) ++digits;
+    check(digits <= 3, "A displayed value exceeds three decimal places");
+}
+
+// Formatting is checked at the host API, not only the visible slider, and never quantises stored parameters.
+void displayTests()
+{
+    check(formatNumber(1.234567) == "1.235", "Three-place rounding failed");
+    check(formatNumber(1.414) == "1.414", "Useful third digit was lost");
+    check(formatNumber(12.3000) == "12.3" && formatNumber(-0.000001) == "0", "Trailing/negative zero cleanup failed");
+    OppressorProcessor p;
+    for (auto* parameter : p.getParameters())
+        for (float v : { 0.0f, 0.000123456f, 0.123456f, 0.777777f, 1.0f }) checkPrecision(parameter->getText(v, 128));
+    set(p, OppressorProcessor::layerParam(4, 1), 1.4142135f);
+    check(std::abs(p.state.getRawParameterValue(OppressorProcessor::layerParam(4, 1))->load() - 1.4142135f) < 0.00001f,
+          "Display formatting quantised the actual parameter");
 }
 void hostTests()
 {
@@ -118,6 +141,18 @@ void renderUi(const juce::File& directory)
     editor->setSize(1320, 980);
     auto* attunement = editor->findChildWithID("attunement");
     check(attunement != nullptr && attunement->getBounds() == juce::Rectangle<int>(20, 14, 128, 128), "Attunement is not a top-left 128x128 canvas");
+    check(dynamic_cast<AttunementWindow*>(attunement)->refreshIntervalMs() == 125, "Attunement UI timer is not 8Hz");
+    int dialCount = 0;
+    std::function<void(juce::Component&)> inspect = [&](juce::Component& c)
+    {
+        if (auto* dial = dynamic_cast<RelicDial*>(&c))
+        {
+            ++dialCount; checkPrecision(dial->slider.getTextFromValue(dial->slider.getValue()));
+            check(dial->slider.getNumDecimalPlacesToDisplay() <= 3, "Slider permits excessive decimal places");
+        }
+        for (auto* child : c.getChildren()) inspect(*child);
+    };
+    inspect(*editor); check(dialCount == 79, "Expected all 79 dials across fourteen layers and globals");
     juce::Image fleshBefore;
     for (bool meltdown : { false, true })
     {
@@ -168,7 +203,7 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
-        hostTests(); midiTests();
+        hostTests(); midiTests(); displayTests();
         if (argc == 3 && juce::String(argv[1]) == "--render") renderUi(juce::File(juce::String(argv[2])));
         std::cout << "PASS: " << checks << " plugin assertions: automation, state, routes, layouts, MIDI attunement and unchanged audio.\n";
         return 0;

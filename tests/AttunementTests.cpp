@@ -1,4 +1,5 @@
 #include "Attunement.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <set>
@@ -108,12 +109,35 @@ void transposeAndWindow()
     for (int i = 0; i < 7; ++i) play(a, 50 + scales[1][i]);
     settle(a); check(a.reading().mode() == 1 && a.reading().tonic == 2, "Fresh phrase inherited old tonal centre");
 }
+
+// Exactly eight analysis ticks per second, independent of sample rate, zero blocks or block partitioning.
+void cadence()
+{
+    for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) for (int block : { 1, 128, 4097, 384000 })
+    {
+        Attunement a; a.prepare(rate); a.noteOn(1, 60, 100);
+        a.advance(0); check(a.analysisCount() == 0, "Zero block advanced analysis");
+        const int length = int(rate) * 2;
+        for (int offset = 0; offset < length; offset += block)
+        {
+            const auto size = std::min(block, length - offset);
+            a.advance(size);
+            const auto expected = uint64_t(double(offset + size) * 8 / rate);
+            check(a.analysisCount() == expected, "Attunement cadence depends on block size");
+        }
+        check(a.analysisCount() == 16, "Attunement did not update at 8Hz");
+    }
+    Attunement a; a.prepare(48000); a.noteOn(1, 60, 100);
+    a.advance(5999); check(a.analysisCount() == 0 && !a.reading().active, "Attunement updated before 125ms");
+    a.advance(1); check(a.analysisCount() == 1 && a.reading().active, "Attunement missed 125ms boundary");
+    a.advance(0); check(a.analysisCount() == 1, "Zero block duplicated a tick");
+}
 }
 int main()
 {
     try
     {
-        matrix(); lifetime(); transposeAndWindow();
+        matrix(); lifetime(); transposeAndWindow(); cadence();
         std::cout << "PASS: " << checks << " MIDI attunement assertions; 32 reachable states, modes, contours, note lifetime and transposition.\n";
         return 0;
     }

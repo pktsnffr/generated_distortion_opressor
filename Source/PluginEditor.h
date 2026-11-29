@@ -48,8 +48,8 @@ private:
     int id;
     bool hover = false;
     LayerGrip grip;
-    juce::ToggleButton enabled { "ACTIVE" };
-    juce::TextButton expand { "FOLD" };
+    juce::ToggleButton enabled { "On" };
+    juce::TextButton expand { "-" };
     std::array<std::unique_ptr<RelicDial>, 5> dials;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableAttachment;
     std::function<void()> relayout;
@@ -83,8 +83,8 @@ private:
     juce::Component rack;
     std::array<std::unique_ptr<LayerCard>, oppressor::layerCount> cards;
     std::array<std::unique_ptr<RelicDial>, 9> globals;
-    juce::TextButton meltdown { "MELTDOWN" }, lock { "LAYERS LOCKED" }, reset { "RESET MILL" };
-    juce::ToggleButton sync { "HOST SYNC" };
+    juce::TextButton meltdown { "Meltdown" }, lock { "Locked" }, reset { "Reset" };
+    juce::ToggleButton sync { "Sync" };
     juce::ComboBox division;
     DeathWindow death;
     AttunementWindow attunement;

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.24)
 project(DistortionOppressor VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,7 +10,7 @@ endif()
 option(OPPRESSOR_BUILD_PLUGIN "Build JUCE VST3 and standalone" ON)
 option(OPPRESSOR_BUILD_TESTS "Build offline DSP and plugin integration tests" ON)
 if(OPPRESSOR_BUILD_PLUGIN AND MINGW)
-  message(FATAL_ERROR "JUCE 8 does not support MinGW. Use Visual Studio 2022 x64 on Windows.")
+  message(FATAL_ERROR "JUCE 8 does not support MinGW. Use scripts/windows.ps1 with Microsoft C++ Build Tools.")
 endif()
 
 # The core has no host or GUI dependency, allowing deterministic offline validation.
@@ -52,7 +52,7 @@ if(OPPRESSOR_BUILD_PLUGIN)
     COMPANY_NAME "pktsnffr" BUNDLE_ID "audio.pktsnffr.distortionoppressor"
     PLUGIN_MANUFACTURER_CODE Pkts PLUGIN_CODE DsOp
     PRODUCT_NAME "Distortion Oppressor"
-    DESCRIPTION "Fourteen engines. One industrial-organic catastrophe."
+    DESCRIPTION "Distortion and delay"
     FORMATS VST3 Standalone VST3_CATEGORIES Fx Distortion Delay
     IS_SYNTH FALSE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE

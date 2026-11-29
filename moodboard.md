@@ -51,7 +51,9 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 
 - Include a **Death** knob that adds bitcrushing and feedback through the existing crusher and delay layers, preserving the 14-layer count. A screaming skull window animates and melts into green sludge as Death increases. Its feedback remains protected unless Meltdown is enabled.
 
-- Render knobs with randomly assigned rusty nail, gear, pipe, or glass-shard designs, while keeping parameter values and interaction clear. The Organics knob is exempt: it remains a fleshy organ with its own permanent palette.
+- Use conventional round knobs with clear pointers and randomly assigned rusty nail, gear, pipe, or glass-shard graphics centred inside them. The Organics knob retains its fleshy centre graphic and permanent independent palette.
+- Display all numeric values with at most three decimal places. Keep on-screen labels concise; omit taglines, layer descriptions and decorative "A / B" copy.
+- Keep Attunement in the top-left at 128x128 logical pixels, with fixed 8Hz analysis and display refresh.
 - Use Gothic blackletter typography resembling **Cloister Black**, with a font licensed for redistribution and bundled for consistent Windows rendering.
 - Use a readable companion font for small parameter values.
 - Normal background: a muted, fire-like steel mill viewed through smoke-darkened glass, with subdued furnace glow, shadowy machinery, drifting smoke, and faint sparks. Keep controls and labels legible.
@@ -63,6 +65,8 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 - Disabling Meltdown restores the normal palette. The Organics knob remains visually unchanged throughout.
 
 ## Engineering and validation
+
+- Windows entry point: `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows.ps1 -Action Build`. Use Ninja and the x64 C++ command-line toolchain; no Visual Studio IDE is required. Provide Test, Package and Install actions through the same script.
 
 - Introduce every major code block with an explanatory comment describing its purpose and relevant sonic behavior.
 - Use oversampling in distortion stages to manage aliasing and parameter smoothing to prevent unwanted clicks.

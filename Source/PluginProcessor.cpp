@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "DisplayFormat.h"
 
 juce::String OppressorProcessor::layerParam(int l, int p)
 { return juce::String(oppressor::layers[(size_t) l].id) + "." + juce::String(p); }
@@ -23,15 +24,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout OppressorProcessor::layout()
                 [spec](float, float, float v) { return spec.to01(v); });
             result.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { layerParam(l, p), 1 },
                 juce::String(layer.name) + " " + spec.name, range, spec.initial,
-                juce::AudioParameterFloatAttributes().withLabel(spec.unit)));
+                juce::AudioParameterFloatAttributes().withLabel(spec.unit)
+                    .withStringFromValueFunction([](float value, int) { return formatNumber(value); })));
         }
     }
-    const char* names[] { "Input", "Output", "Dry / Wet", "Furnace Macro", "Hammer Macro", "Gears Macro", "Pressure", "Organics", "Death" };
+    const char* names[] { "Input", "Output", "Wet", "Furnace Macro", "Hammer Macro", "Gears Macro", "Pressure", "Organics", "Death" };
     const float initial[] { 0, -6, 85, 15, 15, 15, 10, 0, 0 };
     for (int g = 0; g < 9; ++g)
         result.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { globalIds[g], 1 }, names[g],
             juce::NormalisableRange<float>(g < 2 ? -60.0f : 0.0f, g == 0 ? 24.0f : (g == 1 ? 12.0f : 100.0f)), initial[g],
-            juce::AudioParameterFloatAttributes().withLabel(g < 2 ? "dB" : "%")));
+            juce::AudioParameterFloatAttributes().withLabel(g < 2 ? "dB" : "%")
+                .withStringFromValueFunction([](float value, int) { return formatNumber(value); })));
     result.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "meltdown", 1 }, "Meltdown", false));
     result.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "lock", 1 }, "Lock layer positions", true));
     result.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "sync", 1 }, "Tempo sync", false));

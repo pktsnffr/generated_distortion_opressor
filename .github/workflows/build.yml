@@ -7,34 +7,26 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Configure Windows x64
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-      - name: Compile plugin, standalone and tests
-        run: cmake --build build --config Release --parallel 4
+      - name: Build Windows x64
+        run: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows.ps1 -Action Build
       - name: Run DSP and host integration tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows.ps1 -Action Test
       - name: Validate Windows VST3 in pluginval 1.0.4
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile build/pluginval.zip
           if ((Get-FileHash build/pluginval.zip -Algorithm SHA256).Hash.ToLower() -ne 'c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab') { throw 'pluginval checksum mismatch' }
           Expand-Archive build/pluginval.zip build/pluginval
-          & ./build/pluginval/pluginval.exe --strictness-level 5 --random-seed 0x713357 --validate "$env:GITHUB_WORKSPACE/build/DistortionOppressor_artefacts/Release/VST3/Distortion Oppressor.vst3"
+          & ./build/pluginval/pluginval.exe --strictness-level 5 --random-seed 0x713357 --validate "$env:GITHUB_WORKSPACE/build/windows/DistortionOppressor_artefacts/Release/VST3/Distortion Oppressor.vst3"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Render both interface palettes
-        run: .\build\oppressor_plugin_tests_artefacts\Release\oppressor_plugin_tests.exe --render "${{ github.workspace }}\build\screenshots"
-      - name: Stage VST3
-        run: cmake --install build --config Release --component plugin --prefix dist
-      - name: Include licensing and instructions
-        shell: pwsh
-        run: |
-          Copy-Item README.md,LICENSE,THIRD_PARTY_NOTICES.md dist
-          Copy-Item assets/OFL-UnifrakturCook.txt dist
-          Copy-Item docs dist -Recurse
+        run: .\build\windows\oppressor_plugin_tests_artefacts\Release\oppressor_plugin_tests.exe --render "${{ github.workspace }}\build\screenshots"
+      - name: Verify package and install commands
+        run: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\WindowsWorkflowTests.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Distortion-Oppressor-Windows-x64
-          path: dist/
+          path: dist/windows/
       - uses: actions/upload-artifact@v4
         with:
           name: Interface-captures

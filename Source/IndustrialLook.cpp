@@ -36,7 +36,7 @@ juce::Font IndustrialLook::gothic(float height) const { return juce::Font(juce::
 juce::Font IndustrialLook::getLabelFont(juce::Label&) { return juce::Font(juce::FontOptions(12)); }
 juce::Font IndustrialLook::getTextButtonFont(juce::TextButton&, int) { return juce::Font(juce::FontOptions(12).withStyle("Bold")); }
 
-// Four randomly assigned physical objects share a precise arc and pointer so their values remain legible.
+// A conventional circular knob carries a small central relic; its independent pointer always shows value.
 void IndustrialLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
                                       float value, float start, float end, juce::Slider& slider)
 {
@@ -54,10 +54,24 @@ void IndustrialLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
     g.setColour(organ ? juce::Colour(0xff44262e) : p.muted.withAlpha(0.25f)); g.strokePath(track, juce::PathStrokeType(2));
     g.setColour(accent); g.strokePath(arc, juce::PathStrokeType(3));
     g.setColour(juce::Colours::black.withAlpha(0.6f)); g.fillEllipse(area.reduced(4).translated(1, 4));
+    const auto rim = area.reduced(4);
+    const auto light = organ ? juce::Colour(0xff754052) : p.muted.darker(0.25f);
+    const auto dark = organ ? juce::Colour(0xff301823) : p.coal;
+    g.setGradientFill(juce::ColourGradient(light, rim.getTopLeft(), dark, rim.getBottomRight(), false));
+    g.fillEllipse(rim);
+    g.setColour(organ ? juce::Colour(0xffa96878) : p.muted); g.drawEllipse(rim, 1);
+    g.setGradientFill(juce::ColourGradient(dark.brighter(0.2f), centre.x, centre.y - r * 0.6f, dark, centre.x, centre.y + r, false));
+    g.fillEllipse(area.reduced(7));
+    g.setColour(light.withAlpha(0.65f));
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto a = float(i * 2 * oppressor::pi / 24);
+        g.drawLine({ centre.getPointOnCircumference(r * 0.78f, a), centre.getPointOnCircumference(r * 0.82f, a) }, 1);
+    }
     if (organ)
     {
         // The organ's fixed flesh, vessels and pointer ignore every global theme modification.
-        const auto flesh = area.reduced(6);
+        const auto flesh = area.withSizeKeepingCentre(diameter * 0.54f, diameter * 0.54f);
         juce::Path heart;
         heart.startNewSubPath(0, -0.50f); heart.cubicTo(-0.95f, -1.3f, -1.2f, 0.4f, -0.10f, 0.95f);
         heart.cubicTo(0.95f, 0.65f, 1.10f, -0.95f, 0.45f, -0.75f); heart.quadraticTo(0.10f, -0.85f, 0, -0.50f);
@@ -67,9 +81,9 @@ void IndustrialLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
         g.setColour(juce::Colour(0xff69274e));
         for (int i = 0; i < 4; ++i)
         {
-            juce::Path vein; const auto vx = centre.x - r * 0.35f + float(i) * r * 0.22f;
-            vein.startNewSubPath(vx, centre.y - r * 0.55f); vein.quadraticTo(vx - r * 0.25f, centre.y, centre.x, centre.y + r * 0.5f);
-            g.strokePath(vein, juce::PathStrokeType(1.5f));
+            juce::Path vein; const auto vx = centre.x - r * 0.18f + float(i) * r * 0.12f;
+            vein.startNewSubPath(vx, centre.y - r * 0.25f); vein.quadraticTo(vx - r * 0.13f, centre.y, centre.x, centre.y + r * 0.25f);
+            g.strokePath(vein, juce::PathStrokeType(1));
         }
     }
     else
@@ -105,15 +119,15 @@ void IndustrialLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
             object.startNewSubPath(-0.55f, 0.65f); object.lineTo(-0.35f, -0.42f); object.lineTo(0.20f, -0.84f);
             object.lineTo(0.12f, -0.10f); object.lineTo(0.65f, -0.35f); object.lineTo(0.29f, 0.71f); object.closeSubPath();
         }
-        object.applyTransform(juce::AffineTransform::rotation(angle).scaled(r * 0.9f).translated(centre.x, centre.y));
+        object.applyTransform(juce::AffineTransform::scale(r * 0.55f).translated(centre.x, centre.y));
         g.setGradientFill(juce::ColourGradient(style == 3 ? p.acid.withAlpha(0.55f) : rust.brighter(0.35f), area.getTopLeft(), p.coal, area.getBottomRight(), false));
         g.fillPath(object); g.setColour(style == 3 ? p.text.withAlpha(0.8f) : rust.brighter(0.8f));
-        g.strokePath(object, juce::PathStrokeType(1.3f));
-        if (style == 1) { g.setColour(p.coal); g.fillEllipse(centre.x - r * 0.17f, centre.y - r * 0.17f, r * 0.34f, r * 0.34f); }
+        g.strokePath(object, juce::PathStrokeType(1));
+        if (style == 1) { g.setColour(p.coal); g.fillEllipse(centre.x - r * 0.10f, centre.y - r * 0.10f, r * 0.20f, r * 0.20f); }
     }
     const auto tip = centre.getPointOnCircumference(r * 0.81f, angle);
-    const auto base = centre.getPointOnCircumference(r * 0.50f, angle);
-    g.setColour(organ ? juce::Colour(0xffffd2b9) : p.acid); g.drawLine({ base, tip }, 2.5f);
+    const auto base = centre.getPointOnCircumference(r * 0.58f, angle);
+    g.setColour(organ ? juce::Colour(0xffffd2b9) : p.acid); g.drawLine({ base, tip }, 3);
 }
 
 void IndustrialLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool hover, bool down)
