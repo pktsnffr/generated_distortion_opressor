@@ -8,6 +8,7 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 
 - Maximalist, overdriven, nearly chaotic distortion inspired by industrial machinery, furnaces, hammers, and screaming gears.
 - Exactly **14 distinct audio-processing layers**, with no duplicate processing steps. Each layer must have an identifiable sonic purpose.
+- If the proposed pipeline has fewer than 14 distinct layers, run a web search to discover additional distortion methods, algorithms, techniques, equations, or styles. Use the research to complete the 14-layer design without duplicating processing steps, and record sources for the selected techniques.
 - Incorporate asymmetric saturation, wavefolding, intentional clipping, and filtered delay with distorted feedback. The complete selection and ordering of the 14 layers remains to be designed.
 - Expose as many meaningful parameters within each layer as practical as individual knobs, maximizing control over each layer's impact on the final sound.
 - Provide per-layer bypass and clearly grouped, expandable panels to accommodate detailed controls while preserving readability.
