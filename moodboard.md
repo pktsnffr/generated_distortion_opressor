@@ -47,6 +47,8 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 
 ## Visual identity
 
+- Include a **Death** knob that adds bitcrushing and feedback through the existing crusher and delay layers, preserving the 14-layer count. A screaming skull window animates and melts into green sludge as Death increases. Its feedback remains protected unless Meltdown is enabled.
+
 - Render knobs with randomly assigned rusty nail, gear, pipe, or glass-shard designs, while keeping parameter values and interaction clear. The Organics knob is exempt: it remains a fleshy organ with its own permanent palette.
 - Use Gothic blackletter typography resembling **Cloister Black**, with a font licensed for redistribution and bundled for consistent Windows rendering.
 - Use a readable companion font for small parameter values.

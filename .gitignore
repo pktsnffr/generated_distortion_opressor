@@ -1,0 +1,9 @@
+/build*/
+/.cache/
+/dist/
+/.vs/
+*.user
+*.suo
+*.wav
+*.png
+!assets/*.png

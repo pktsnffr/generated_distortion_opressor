@@ -1,0 +1,50 @@
+name: Build and test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows-vst3:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Windows x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Compile plugin, standalone and tests
+        run: cmake --build build --config Release --parallel 4
+      - name: Run DSP and host integration tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validate Windows VST3 in pluginval 1.0.4
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile build/pluginval.zip
+          if ((Get-FileHash build/pluginval.zip -Algorithm SHA256).Hash.ToLower() -ne 'c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab') { throw 'pluginval checksum mismatch' }
+          Expand-Archive build/pluginval.zip build/pluginval
+          & ./build/pluginval/pluginval.exe --strictness-level 5 --random-seed 0x713357 --validate "$env:GITHUB_WORKSPACE/build/DistortionOppressor_artefacts/Release/VST3/Distortion Oppressor.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Render both interface palettes
+        run: .\build\oppressor_plugin_tests_artefacts\Release\oppressor_plugin_tests.exe --render "${{ github.workspace }}\build\screenshots"
+      - name: Stage VST3
+        run: cmake --install build --config Release --component plugin --prefix dist
+      - name: Include licensing and instructions
+        shell: pwsh
+        run: |
+          Copy-Item README.md,LICENSE,THIRD_PARTY_NOTICES.md dist
+          Copy-Item assets/OFL-UnifrakturCook.txt dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Distortion-Oppressor-Windows-x64
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Interface-captures
+          path: build/screenshots/
+  linux-dsp-and-plugin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev xvfb
+      - name: Configure and compile
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel 3
+      - name: DSP and host integration
+        run: xvfb-run -a ctest --test-dir build --output-on-failure
