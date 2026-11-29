@@ -13,6 +13,13 @@ Build a Windows x64 VST3 delay/distortion effect compatible with Ableton Live, u
 - Expose as many meaningful parameters within each layer as practical as individual knobs, maximizing control over each layer's impact on the final sound.
 - Provide per-layer bypass and clearly grouped, expandable panels to accommodate detailed controls while preserving readability.
 
+## Audio flow and layer arrangement
+
+- Provide clear visual cues showing the direction and activity of audio flowing through the plugin and its layers. Indicators must reflect the current processing order.
+- Allow users to reorder layers along the audio pipeline by dragging and dropping from a dedicated grip point on each layer. Reordering must change the actual audio-processing order, not just the visual layout.
+- Give each grip a sharply contrasting texture so its purpose and location are obvious, including in Meltdown mode.
+- Include a clearly indicated lock button that prevents layers from being moved while locked, without preventing adjustment of their audio parameters.
+
 ## Main controls
 
 - Delay time, tempo sync, feedback, and dry/wet mix.
